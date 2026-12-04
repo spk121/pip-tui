@@ -27,6 +27,7 @@
             define-widget-property
 
             widget-panel
+            widget-content-coords
             widget-prepare!
             widget-draw
             widget-render!
@@ -121,6 +122,24 @@
 (define (widget-panel w)
   "Return the ncurses panel of the widget W."
   (slot-ref w 'panel))
+
+(define (widget-content-coords w)
+  "Return the coords, relative to the panel, of the region inside the
+border and padding of the widget W, where widget-draw draws."
+  (let* ([coords (window-relative-coords (widget-panel w))]
+         [h (coords-get-height coords)]
+         [wd (coords-get-width coords)]
+         [coords (cond
+                  [(or (eq? (slot-ref w 'border-type) 'border-none)
+                       (coords-zero-area? coords))
+                   coords]
+                  [(or (= h 1) (= wd 1))
+                   (coords-new 0 0 0 0)]
+                  [else
+                   (coords-adjust coords 1 1 -2 -2)])])
+    (render-padding #:coords-list coords
+                    #:hpad (slot-ref w 'horizontal-padding)
+                    #:vpad (slot-ref w 'vertical-padding))))
 
 (define-method (widget-prepare! (w <tui-widget>))
   #t)

@@ -128,7 +128,7 @@ text."
   (assert-tui-terminal TT)
   (let ([render (string-render (->string (%text TT))
                                4 ;tabsize
-                               (coords-get-width (window-relative-coords (%panel TT)))
+                               (coords-get-width (widget-content-coords TT))
                                'left
                                #f)])
     (%set-rendered-text-length! TT (string-list-length render))
@@ -301,9 +301,15 @@ longer redraw it."
        [(and (eq? 'control (%state TT))
 	     (or (eq? BUTTON1_PRESSED (fifth m))
 		 (eq? BUTTON1_CLICKED (fifth m))))
-	(let ([pos (mouse-trafo (%panel TT) (third m) (second m) #f)])
+	(let ([pos (mouse-trafo (%panel TT) (third m) (second m) #f)]
+	      [content (widget-content-coords TT)])
 	  (when pos
-	    (let ([spot (check-for-hotspot TT (car pos) (cadr pos))])
+	    ;; Hotspots are positioned relative to the text, which starts
+	    ;; inside the border and padding.
+	    (let ([spot (check-for-hotspot
+			 TT
+			 (- (car pos) (coords-get-start-y content))
+			 (- (cadr pos) (coords-get-start-x content)))])
 	      (when spot
 		(%set-hotspot-cur! TT spot)
 		(render TT)
