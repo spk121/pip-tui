@@ -41,6 +41,9 @@
             widget-hidden?
             widget-move!
             widget-resize!
+            widget-place!
+            widget-layout
+            widget-set-layout!
             widget-top!
             widget-bottom!
             widget-position
@@ -84,6 +87,13 @@
 ;;;                       border-color
 ;;; horizontal-alignment  'left 'center or 'right
 ;;; vertical-alignment    'top 'center or 'bottom
+;;; layout                #f, or a procedure that takes the number of
+;;;                       lines and columns of the screen and returns
+;;;                       the widget's position and size as a list
+;;;                       (Y X HEIGHT WIDTH).  It sets the initial
+;;;                       position and size, replacing #:y #:x #:height
+;;;                       and #:width, and is called again whenever the
+;;;                       terminal is resized.
 
 (define-class <tui-widget> ()
   (panel #:init-value #f)
@@ -97,7 +107,8 @@
   (focus-border-color #:init-keyword #:focus-border-color #:init-value #f)
   (focused #:init-value #f)
   (horizontal-alignment #:init-keyword #:horizontal-alignment #:init-value 'left)
-  (vertical-alignment #:init-keyword #:vertical-alignment #:init-value 'top))
+  (vertical-alignment #:init-keyword #:vertical-alignment #:init-value 'top)
+  (layout #:init-keyword #:layout #:init-value #f))
 
 (define (tui-widget? x)
   (is-a? x <tui-widget>))
@@ -118,13 +129,23 @@
 ;; for the position and size of its panel, plus a keyword for each
 ;; property.
 
+(define (screen-layout w)
+  "Return the (Y X HEIGHT WIDTH) that the layout procedure of the widget
+W gives for the current screen size."
+  (let ([size (getmaxyx (stdscr))])
+    ((slot-ref w 'layout) (car size) (cadr size))))
+
 (define-method (initialize (w <tui-widget>) initargs)
   (next-method)
-  (slot-set! w 'panel (newwin (get-keyword #:height initargs 1)
-                              (get-keyword #:width initargs 1)
-                              (get-keyword #:y initargs 0)
-                              (get-keyword #:x initargs 0)
-                              #:panel #t))
+  (let ([place (if (slot-ref w 'layout)
+                   (screen-layout w)
+                   (list (get-keyword #:y initargs 0)
+                         (get-keyword #:x initargs 0)
+                         (get-keyword #:height initargs 1)
+                         (get-keyword #:width initargs 1)))])
+    (slot-set! w 'panel (newwin (list-ref place 2) (list-ref place 3)
+                                (list-ref place 0) (list-ref place 1)
+                                #:panel #t)))
   (widget-prepare! w)
   (widget-render! w))
 
@@ -183,6 +204,9 @@ inside the border and padding."
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Events
 
+;; On a resize event, a widget with a layout procedure moves and
+;; resizes itself to fit the new screen.
+
 ;; A widget registered with action-map-add-focusable! is told when it
 ;; gains or loses the keyboard focus by the symbolic events
 ;; (focus-in . WIDGET) and (focus-out . WIDGET).  Subclasses that
@@ -190,6 +214,8 @@ inside the border and padding."
 ;; they do not handle, so that these reach this method.
 
 (define-method (widget-handle-event (w <tui-widget>) event)
+  (when (and (resize-event? event) (slot-ref w 'layout))
+    (apply widget-place! w (screen-layout w)))
   (when (symbolic-event? event)
     (let ([data (event-get-data event)])
       (when (eq? (cdr data) w)
@@ -238,6 +264,15 @@ its target widget."
 (define-widget-property vertical-alignment
   widget-vertical-alignment widget-set-vertical-alignment!)
 
+(define (widget-layout w)
+  (slot-ref w 'layout))
+
+(define (widget-set-layout! w layout)
+  "Set the layout procedure of the widget W, and apply it now."
+  (slot-set! w 'layout layout)
+  (when layout
+    (apply widget-place! w (screen-layout w))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Panel operations
 
@@ -257,7 +292,16 @@ its target widget."
 (define (widget-resize! w height width)
   "Resize the widget W and draw it again."
   (resize (widget-panel w) height width)
+  ;; Derived state, such as wrapped text, may depend on the size.
+  (widget-prepare! w)
   (widget-render! w))
+
+(define (widget-place! w y x height width)
+  "Resize the widget W and move its top-left corner to line Y, column
+X.  It is resized first: a window can only be moved to where it fits on
+the screen."
+  (widget-resize! w height width)
+  (widget-move! w y x))
 
 (define (widget-top! w)
   "Put the widget W above every other widget."
