@@ -20,6 +20,7 @@
   #:use-module (ncurses panel)
   #:use-module (pip-tui coords)
   #:use-module (pip-tui action)
+  #:use-module (pip-tui event)
   #:use-module (pip-tui render-lib)
   #:use-module (pip-tui pip-color-names)
   #:export (<tui-widget>
@@ -33,6 +34,7 @@
             widget-render!
             widget-handle-event
             widget-action-handler
+            widget-focused?
 
             widget-show!
             widget-hide!
@@ -58,6 +60,8 @@
             widget-set-bg-color!
             widget-border-color
             widget-set-border-color!
+            widget-focus-border-color
+            widget-set-focus-border-color!
             widget-horizontal-alignment
             widget-set-horizontal-alignment!
             widget-vertical-alignment
@@ -75,6 +79,9 @@
 ;;; text-color            xterm colour index of the contents
 ;;; bg-color              xterm colour index of the background
 ;;; border-color          xterm colour index of the border
+;;; focus-border-color    xterm colour index of the border while the
+;;;                       widget has the keyboard focus, or #f to keep
+;;;                       border-color
 ;;; horizontal-alignment  'left 'center or 'right
 ;;; vertical-alignment    'top 'center or 'bottom
 
@@ -87,6 +94,8 @@
   (text-color #:init-keyword #:text-color #:init-value COLOR_INDEX_PIPGREEN1)
   (bg-color #:init-keyword #:bg-color #:init-value COLOR_INDEX_BLACK)
   (border-color #:init-keyword #:border-color #:init-value COLOR_INDEX_PIPGREEN1)
+  (focus-border-color #:init-keyword #:focus-border-color #:init-value #f)
+  (focused #:init-value #f)
   (horizontal-alignment #:init-keyword #:horizontal-alignment #:init-value 'left)
   (vertical-alignment #:init-keyword #:vertical-alignment #:init-value 'top))
 
@@ -161,7 +170,9 @@ inside the border and padding."
          [coords (render-border pan
                                 #:coords-list coords
                                 #:attr attr
-                                #:fg-color (slot-ref w 'border-color)
+                                #:fg-color (or (and (slot-ref w 'focused)
+                                                    (slot-ref w 'focus-border-color))
+                                               (slot-ref w 'border-color))
                                 #:bg-color bg
                                 #:border-type (slot-ref w 'border-type))]
          [coords (render-padding #:coords-list coords
@@ -172,8 +183,28 @@ inside the border and padding."
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Events
 
+;; A widget registered with action-map-add-focusable! is told when it
+;; gains or loses the keyboard focus by the symbolic events
+;; (focus-in . WIDGET) and (focus-out . WIDGET).  Subclasses that
+;; override widget-handle-event should call (next-method) for events
+;; they do not handle, so that these reach this method.
+
 (define-method (widget-handle-event (w <tui-widget>) event)
+  (when (symbolic-event? event)
+    (let ([data (event-get-data event)])
+      (when (eq? (cdr data) w)
+        (case (car data)
+          [(focus-in)
+           (slot-set! w 'focused #t)
+           (widget-render! w)]
+          [(focus-out)
+           (slot-set! w 'focused #f)
+           (widget-render! w)]))))
   #f)
+
+(define (widget-focused? w)
+  "Return #t if the widget W has the keyboard focus."
+  (slot-ref w 'focused))
 
 (define (widget-action-handler)
   "Return an <action> that passes each event to widget-handle-event of
@@ -200,6 +231,8 @@ its target widget."
   widget-bg-color widget-set-bg-color!)
 (define-widget-property border-color
   widget-border-color widget-set-border-color!)
+(define-widget-property focus-border-color
+  widget-focus-border-color widget-set-focus-border-color!)
 (define-widget-property horizontal-alignment
   widget-horizontal-alignment widget-set-horizontal-alignment!)
 (define-widget-property vertical-alignment
