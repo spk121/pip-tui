@@ -172,8 +172,9 @@ called with the terminal when a hotspot is selected."
         (begin
           (render-text panel text #:coords-list coords-list
                        #:line-wrap #t
-                       #:fg-color COLOR_INDEX_GREEN
-                       #:bg-color COLOR_INDEX_BLACK
+                       #:attr (widget-attributes TT)
+                       #:fg-color (widget-text-color TT)
+                       #:bg-color (widget-bg-color TT)
                        #:max-codepoints n)
           (when (> n nprev)
                 (let* ((new-rendered-text (string-render (%text TT) 4 (coords-get-width coords-list) 'left #f))
@@ -195,8 +196,9 @@ called with the terminal when a hotspot is selected."
         (begin
           
           (render-text panel text #:coords-list coords-list
-                       #:fg-color COLOR_INDEX_GREEN
-                       #:bg-color COLOR_INDEX_BLACK
+                       #:attr (widget-attributes TT)
+                       #:fg-color (widget-text-color TT)
+                       #:bg-color (widget-bg-color TT)
                        #:line-wrap #t)
           (if (and (%hotspot-cur TT) (not (null-list? (%hotspots TT))))
               (let* ([highlight (list-ref (%hotspots TT) (%hotspot-cur TT))])
@@ -206,9 +208,10 @@ called with the terminal when a hotspot is selected."
                                   (hotspot-get-end-y highlight)
                                   (hotspot-get-end-x highlight)
                                   #:coords-list coords-list
-                                  #:hotspot-attr A_NORMAL
-                                  #:hotspot-fg-color COLOR_INDEX_BLACK
-                                  #:hotspot-bg-color COLOR_INDEX_GREEN
+                                  ;; The selected link is drawn in reverse.
+                                  #:hotspot-attr (widget-attributes TT)
+                                  #:hotspot-fg-color (widget-bg-color TT)
+                                  #:hotspot-bg-color (widget-text-color TT)
                                   #:full-width #t)))))
     ))
 
