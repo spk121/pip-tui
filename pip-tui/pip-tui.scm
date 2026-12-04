@@ -20,6 +20,7 @@
     (pip-tui coords)
     (pip-tui pip-color-names)
     (pip-tui pip-colors)
+    (pip-tui tui-widget)
     (pip-tui tui-label)
     (pip-tui tui-progress-bar)
     (pip-tui tui-terminal)
