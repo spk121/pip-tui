@@ -1,6 +1,8 @@
 # pip-tui
 
-This project is pre-alpha, and is not usable or stable.
+This project is pre-alpha: the API will change and it is not ready for
+use in other programs. Version 0.2 marks the end of Phase 1 of
+[PLAN.md](PLAN.md); see [NEWS](NEWS) for what changed.
 
 This project is some widgets for a text user interface inspired by the
 fictional computer from the Fallout video games, and a basic
@@ -8,19 +10,37 @@ application written in those widgets. The widget API is in the GNU
 Guile dialect of Scheme.  The code is a mixture of GNU Guile dialect
 of Scheme and of C.
 
-See [PLAN.md](PLAN.md) for the prioritized plan to finish the project.
+See [PLAN.md](PLAN.md) for the prioritized plan to finish the project
+and for how the framework works.
 
-To build, the code requires or could someday require
-* guile-3.0.x
-* guile-ncurses-3.x (for the widgets; not needed for `make core`)
-* libunistring
-* fribidi
-* libpng (only for `make media`)
-* pulseaudio (only for `make media`)
-* maybe eventually *gstreamer* 
-* maybe eventually *guile-gstreamer* if that can be resurrected
-* maybe eventually *guile-mysql* or *guile-db*
-* maybe eventually *gpsd*
+## Requirements
+
+* Guile 3.0
+* guile-ncurses 3.x, built against **ncursesw** (wide characters), for
+  the widgets. Not needed for `make core`.
+* libunistring and fribidi
+* libpng and libpulse, only for `make media`
+* A terminal with 256 colours and a UTF-8 locale (for example
+  `LC_ALL=C.UTF-8`)
+
+Later phases are planned to use gpsd (GPS position), guile-sqlite3
+(database queries) and an external player such as mpv (streaming
+audio).
+
+### guile-ncurses
+
+Distributions may not package guile-ncurses for Guile 3.0, in which
+case build it from source. Check that it links against the wide
+library, or every box-drawing and block character prints as `M-b~V~H`:
+
+```sh
+ldd $(guile -c '(display (%site-ccache-dir))')/../extensions/libguile-ncurses.so | grep ncurses
+```
+
+should show `libncursesw` (adjust the path if guile-ncurses is
+installed under another prefix). Older guile-ncurses sources turned wide
+characters *off* when given `--with-ncursesw`; with those, leave the
+option out and `configure` finds ncursesw by itself.
 
 ## Building
 
@@ -30,10 +50,95 @@ make core         # only the modules that don't need guile-ncurses
 make media        # PNG and PulseAudio extensions
 make image        # image renderer (needs tui and media)
 make check        # unit tests (needs only `make core`)
-./uninstalled-env guile examples/tui-label-demo.scm
+make install      # install the core and TUI modules
+make dist         # make pip-tui-VERSION.tgz
 ```
 
-## TODO
+`uninstalled-env` runs a program against the build tree without
+installing it:
+
+```sh
+LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
+```
+
+## Demos
+
+| Example | Shows |
+| ------- | ----- |
+| `tui-focus-demo.scm` | Two terminals and a menubar: Tab / Shift-Tab focus, resizing |
+| `tui-label-demo.scm` | Labels and a progress bar |
+| `tui-progress-bar-demo.scm` | Animated progress bars |
+| `tui-menubar-demo.scm` | Menubar hotkeys (`x`, `y`, `z`, `f`, `b`) |
+| `tui-terminal-demo.scm` | Text revealed one character at a time, then links to choose with ↑ / ↓ / Enter |
+| `tui-label-resize.scm` | Labels being resized |
+| `highlight-test.scm` | Highlighting part of a label |
+| `color-table.scm`, `color-names-table.scm` | The 256-colour palette and its names |
+| `png-dither-demo.scm` | A PNG drawn with block characters (needs `make media image`) |
+| `pulseaudio-demo.scm` | Typing clicks (needs `make media` and a sound server) |
+
+The progress bar and label-resize demos end by themselves. The menubar,
+terminal and PulseAudio demos end when you choose something, and the
+focus demo on `q`. The others end on a keypress (the colour table on
+the second).
+
+## Using the widgets
+
+Widgets are created at a position and size (line, column, height,
+width) with keyword properties. Interactive widgets get events from an
+action map run by `main-loop`:
+
+```scheme
+(use-modules (ncurses curses)
+             (pip-tui pip-tui))
+
+(setlocale LC_ALL "")
+(initscr)
+(start-color!)
+(cbreak!)
+(noecho!)
+(keypad! (stdscr) #t)
+(curs-set 0)
+
+(define label
+  (tui-label-new 1 2 5 34
+                 #:border-type 'border-light
+                 #:horizontal-padding 1
+                 #:text "Welcome back, Vault Dweller."))
+
+(define menubar
+  (tui-menubar-new 7 2 3 34
+                   #:border-type 'border-light
+                   #:horizontal-alignment 'center
+                   #:key-label-alist '((#\q . "QUIT"))))
+
+(define amap (action-map-new '()))
+(action-map-add-action! amap (widget-action-handler) menubar)
+
+;; The menubar reports its keys as (menubar-keypress KEY LABEL WIDGET).
+(define (quit-on-menubar-key target event state)
+  (when (and (symbolic-event? event)
+             (eq? 'menubar-keypress (car (event-get-data event))))
+    (enqueue-symbolic-action 'main-loop-break #f))
+  #f)
+(action-map-add-action! amap (action-new "quit" #t #f quit-on-menubar-key #f) #f)
+
+(main-loop amap)
+(endwin)
+```
+
+To let the user Tab between several interactive widgets, register them
+with `action-map-add-focusable!`. To follow terminal resizes, give
+widgets a `#:layout` procedure; `examples/tui-focus-demo.scm` does
+both.
+
+## Status
+
+### Framework
+- [x] Events, actions and the main loop
+- [x] Keyboard focus, with Tab / Shift-Tab
+- [x] Shared widget base: border, padding, colours, show/hide,
+      move/resize, layout on terminal resize
+
 ### Widget Containers
 - [ ] Notebook: a tabbed notebook container
 
@@ -51,12 +156,12 @@ make check        # unit tests (needs only `make core`)
 - [ ] Alphabetized List Menu: (list) a scrolling list of elements,
       where one can be selected.
 - [ ] Description Menu: (alist) a scrolling list of elements and short
-      descrpitions.  The short descriptions are on the same line as
+      descriptions.  The short descriptions are on the same line as
       the elements.
 - [ ] Info Menu: (alist) a scrolling list of elements with long
       descriptions.  The long description of the currently selected
       element is displayed as wrapped multi-line text to the right of
-      the list of elements.      
+      the list of elements.
 - [ ] Image: (u32 array) an Unicode-art rendering of an RGB32 array
 - [ ] Form: (?) a form with fillable fields
 - [ ] Text Entry: (?) a multi-line text entry widget
