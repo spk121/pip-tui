@@ -20,11 +20,15 @@
 
 ;; The main event loop gets events such as keypresses and mouse events
 ;; and passes them to the action map.  "Symbolic actions" can be
-;; placed on the queue.  If no events are ready, "idle" or idle events
-;; will be sent out at intervals governed by IDLES_PER_SECOND.  The
-;; TUI will be repainted at intervals governed by FRAMES_PER_SECOND.
+;; placed on the queue.  Idle events are sent IDLES_PER_SECOND times a
+;; second, even while input keeps arriving, to drive animation and
+;; audio.  Between events the loop waits in getch, so it uses no CPU
+;; while nothing happens.  The screen is repainted at most
+;; FRAMES_PER_SECOND times a second.
 
-(define IDLES_PER_SECOND 1000)
+;; PulseAudio asks for 100 ms of latency, so 100 idle events a second
+;; keep its buffers well fed.
+(define IDLES_PER_SECOND 100)
 (define FRAMES_PER_SECOND 60)
 
 (define *symbolic-actions* '())
@@ -42,72 +46,75 @@
 	  (set! *symbolic-actions* (cdr *symbolic-actions*))
 	  ret))))
 
+(define (wait-for-input seconds)
+  "Wait up to SECONDS for a key, mouse or resize event on the standard
+screen and return it, or return #f if none arrived."
+  (timeout! (stdscr) (max 0 (inexact->exact (ceiling (* 1000 seconds)))))
+  (let ([c (getch (stdscr))])
+    (cond
+     [(eqv? c KEY_RESIZE) (resize-event-new '())]
+     [(eqv? c KEY_MOUSE)  (mouse-event-new (getmouse))]
+     [(or (char? c) (integer? c)) (kbd-event-new c)]
+     [else #f])))
+
 (define (main-loop amap)
   "Process events using the event handlers in the action map AMAP.
 Loop continuously until the break signal is received or until some add
 a 'main-loop-break signal to the queue."
   (let ([running #t]
 	[verbose #f]
-	[last-update-time (now)]
+	[last-idle-time (now)]
 	[last-draw-time (now)]
 	[idle-duration (/ 1.0 IDLES_PER_SECOND)])
+
+    (define (handle! evt)
+      (when verbose
+	(move (stdscr) 0 0)
+	(addstr (stdscr) (format #f "~s: ~s     " (now) evt))
+	(refresh (stdscr)))
+      (cond
+       ;; Certain symbolic actions are process by the main loop
+       [(and (symbolic-event? evt) (eq? 'main-loop-break (car (event-get-data evt))))
+	(set! running #f)]
+       [(and (symbolic-event? evt) (eq? 'main-loop-verbose (car (event-get-data evt))))
+	(set! verbose #t)]
+       [(and (symbolic-event? evt) (eq? 'main-loop-quiet (car (event-get-data evt))))
+	(set! verbose #f)]
+       [(and (symbolic-event? evt) (eq? 'main-loop-slow (car (event-get-data evt))))
+	(set! idle-duration 1.0)]
+       [(and (symbolic-event? evt) (eq? 'main-loop-default (car (event-get-data evt))))
+	(set! idle-duration (/ 1.0 IDLES_PER_SECOND))]
+       [(and (symbolic-event? evt) (eq? 'main-loop-fast (car (event-get-data evt))))
+	(set! idle-duration 0.0)]
+
+       [(and (symbolic-event? evt) (eq? 'main-loop-detach (car (event-get-data evt))))
+	(action-map-remove-action-entries-by-target! amap (cdr (event-get-data evt)))]
+
+       [else
+	(action-map-process-event amap evt)]))
+
     (while running
-      ;; First, check the symbolic actions.  If there are no symbolic
-      ;; actions in the queue, check for keypresses and mouse events.
-      ;; Failing that, do an idle (idle) event.
-      (let ([evt #f]
-	    [sym (dequeue-symbolic-action)]
-	    [time-cur (now)])
-	(when (and sym (not evt))
-	  (set! evt (symbolic-event-new (car sym) (cdr sym))))
-	(when (not evt)
-	  (let ([c (getch (stdscr))])
-	    (cond
-	     [(equal? c KEY_RESIZE)
-	      (set! evt (resize-event-new '()))]
-	     [(equal? c KEY_MOUSE)
-	      (set! evt (mouse-event-new (getmouse)))]
-	     [(or (char? c) (number? c))
-	      (set! evt (kbd-event-new c))])))
-	(unless evt
-	  (set! evt (idle-event-new time-cur (- time-cur last-update-time))))
-	;  (set! evt (kbd-event-new KEY_ENTER)))
+      ;; Each pass handles a queued symbolic action if there is one;
+      ;; otherwise it waits for input until the next idle event is due,
+      ;; or only polls if that is already due.  Then, if an idle event
+      ;; is due, it sends one.  So neither input nor idle events can
+      ;; starve the other, even with main-loop-fast or slow handlers.
+      (let ([sym (dequeue-symbolic-action)])
+	(if sym
+	    (handle! (symbolic-event-new (car sym) (cdr sym)))
+	    (let ([evt (wait-for-input
+			(- (+ last-idle-time idle-duration) (now)))])
+	      (when evt
+		(handle! evt)))))
 
-	(when verbose
-	  (move (stdscr) 0 0)
-	  (addstr (stdscr) (format #f "~s: ~s     " time-cur evt))
-	  (refresh (stdscr))
-	  )
-	
-	(cond
-	 ;; Certain symbolic actions are process by the main loop
-	 [(and (symbolic-event? evt) (eq? 'main-loop-break (car (event-get-data evt))))
-	  (set! running #f)]
-	 [(and (symbolic-event? evt) (eq? 'main-loop-verbose (car (event-get-data evt))))
-	  (set! verbose #t)]
-	 [(and (symbolic-event? evt) (eq? 'main-loop-quiet (car (event-get-data evt))))
-	  (set! verbose #f)]
-	 [(and (symbolic-event? evt) (eq? 'main-loop-slow (car (event-get-data evt))))
-	  (set! idle-duration 1.0)]
-	 [(and (symbolic-event? evt) (eq? 'main-loop-default (car (event-get-data evt))))
-	  (set! idle-duration (/ 1.0 IDLES_PER_SECOND))]
-	 [(and (symbolic-event? evt) (eq? 'main-loop-fast (car (event-get-data evt))))
-	  (set! idle-duration 0.0)]
-	 
-	 [(and (symbolic-event? evt) (eq? 'main-loop-detach (car (event-get-data evt))))
-	  (action-map-remove-action-entries-by-target! amap (cdr (event-get-data evt)))]
+      (let ([time-cur (now)])
+	(when (and running
+		   (>= time-cur (+ last-idle-time idle-duration)))
+	  (handle! (idle-event-new time-cur (- time-cur last-idle-time)))
+	  (set! last-idle-time time-cur)))
 
-	 [else
-	  (action-map-process-event amap evt)])
-	
+      (let ([time-cur (now)])
 	(when (>= time-cur (+ last-draw-time (/ 1.0 FRAMES_PER_SECOND)))
 	  (update-panels)
 	  (doupdate)
-	  (set! last-draw-time time-cur))
-
-	(when #t ;; (idle-event? evt)
-	  (usleep (inexact->exact (round (* 1000000.0 idle-duration))))
-	  (set! last-update-time time-cur))))))
-
-
-	
+	  (set! last-draw-time time-cur))))))

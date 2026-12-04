@@ -4,10 +4,10 @@ SHELL=/bin/sh
 export PACKAGE = pip-tui
 export PACKAGE_BUGREPORT = mike@lonelycactus.com
 export PACKAGE_NAME = pip-tui
-export PACKAGE_STRING = pip-tui 0.1
+export PACKAGE_STRING = pip-tui 0.2
 export PACKAGE_TARNAME = pip-tui
 export PACKAGE_URL = http://www.lonelycactus.com/software/piptui/
-export PACKAGE_VERSION = 0.1
+export PACKAGE_VERSION = 0.2
 
 ################################################################
 # EXECUTABLES
@@ -67,7 +67,7 @@ export pkgguileobjectdir = $(guileobjectdir)/${PACKAGE}
 ################################################################
 # SOURCES
 
-AUX = Makefile README.md PLAN.md TODO.org uninstalled-env
+AUX = Makefile README.md NEWS PLAN.md TODO.org uninstalled-env
 
 all:
 	$(MAKE) -C pip-tui all
@@ -131,11 +131,12 @@ dist:
 	echo $(PACKAGE)-$(PACKAGE_VERSION) > .fname
 	-rm -rf `cat .fname`
 	mkdir `cat .fname`
-	mkdir `cat .fname`/pip-tui `cat .fname`/tests `cat .fname`/examples `cat .fname`/images
+	mkdir `cat .fname`/pip-tui `cat .fname`/tests `cat .fname`/examples `cat .fname`/images `cat .fname`/scripts
 	cp --verbose pip-tui/*.scm pip-tui/*.[ch] pip-tui/Makefile `cat .fname`/pip-tui
 	cp --verbose tests/*.scm `cat .fname`/tests
 	cp --verbose examples/*.scm `cat .fname`/examples
 	cp --verbose images/* `cat .fname`/images
+	cp --verbose scripts/*.scm `cat .fname`/scripts
 	cp --verbose $(AUX) `cat .fname`
 	tar chzf `cat .fname`.tgz `cat .fname`
 	-rm -rf `cat .fname` .fname

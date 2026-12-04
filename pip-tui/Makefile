@@ -4,10 +4,10 @@ SHELL=/bin/sh
 export PACKAGE = pip-tui
 export PACKAGE_BUGREPORT = mike@lonelycactus.com
 export PACKAGE_NAME = pip-tui
-export PACKAGE_STRING = pip-tui 0.1
+export PACKAGE_STRING = pip-tui 0.2
 export PACKAGE_TARNAME = pip-tui
 export PACKAGE_URL = http://www.lonelycactus.com/software/piptui/
-export PACKAGE_VERSION = 0.1
+export PACKAGE_VERSION = 0.2
 
 ################################################################
 # EXECUTABLES
@@ -110,6 +110,7 @@ TUI_SCM = \
  pip-colors.scm \
  render-lib.scm \
  tui-action.scm \
+ tui-widget.scm \
  tui-label.scm \
  tui-progress-bar.scm \
  tui-terminal.scm \
@@ -180,11 +181,12 @@ border.go:
 pip-colors.go: pip-color-names.go $(CORE_LIB)
 render-lib.go: border.go coords.go pip-color-names.go pip-colors.go string-lib.go
 tui-action.go: typecheck.go pip-color-names.go time.go action-map.go event.go
-tui-label.go: string-lib.go border.go coords.go pip-colors.go pip-color-names.go render-lib.go
-tui-progress-bar.go: typecheck.go string-lib.go border.go coords.go pip-colors.go pip-color-names.go render-lib.go
-tui-terminal.go: typecheck.go time.go data-lib.go string-lib.go hotspot.go coords.go event.go action.go pip-color-names.go render-lib.go tui-action.go
-tui-menubar.go: string-lib.go event.go action.go action-map.go tui-action.go data-lib.go border.go coords.go pip-colors.go pip-color-names.go render-lib.go
-pip-tui.go: action.go action-map.go event.go tui-action.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go
+tui-widget.go: coords.go action.go event.go render-lib.go pip-color-names.go
+tui-label.go: render-lib.go tui-widget.go
+tui-progress-bar.go: string-lib.go pip-color-names.go coords.go render-lib.go tui-widget.go
+tui-terminal.go: typecheck.go time.go data-lib.go string-lib.go hotspot.go coords.go event.go action.go pip-color-names.go render-lib.go tui-action.go tui-widget.go
+tui-menubar.go: data-lib.go event.go tui-action.go tui-widget.go tui-label.go
+pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go
 png.go:
 pulseaudio.go: action.go event.go
 pip-image.go: pip-colors.go

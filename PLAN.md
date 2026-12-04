@@ -49,14 +49,53 @@ widget library. Plain TUI elements come first; multimedia comes last.
 
 ## Phase 1: Framework fixes that later widgets depend on
 
-- [ ] Keyboard focus and event routing: a focused widget, Tab /
+- [x] Keyboard focus and event routing: a focused widget, Tab /
       Shift-Tab to move focus, actions returning `#t` stop propagation.
-- [ ] Shared widget base: panel, border, padding, colours, alignment,
+- [x] Shared widget base: panel, border, padding, colours, alignment,
       show/hide, move, resize. Rebuild the four existing widgets on it.
-- [ ] Resize handling: deliver resize events so each widget re-lays
+- [x] Resize handling: deliver resize events so each widget re-lays
       itself out.
-- [ ] Main loop: wait on input with a timeout instead of the fixed
+- [x] Main loop: wait on input with a timeout instead of the fixed
       1 ms sleep; keep idle events for animation.
+
+### How the framework works now
+
+- **Events** (`action-map-process-event`): keyboard, mouse and
+  symbolic events stop at the first action that returns exactly `#t`;
+  idle and resize events go to every action.
+- **Focus** lives in the action map. Targets added with
+  `action-map-add-focusable!` get keys only while focused; Tab and
+  Shift-Tab move the focus unless the focused target consumes them;
+  keys the focused target passes on go to non-focusable targets such as
+  menubar hotkeys. Focus changes send `(focus-in . TARGET)` and
+  `(focus-out . TARGET)`. A map with no focusable targets routes keys
+  as before.
+- **Main loop** waits in `getch` until input arrives or the next idle
+  event is due. Idle events run 100 times a second, even under
+  continuous input; the screen is repainted at most 60 times a second.
+- **Widget base** (`(pip-tui tui-widget)`, GOOPS): `<tui-widget>` owns
+  the panel and the common properties (border, padding, colours,
+  attributes, alignment, `focus-border-color`, `layout`), draws
+  background, border and padding, and calls the subclass's
+  `widget-draw` for the contents. Subclasses can also define
+  `widget-prepare!` (derived state such as wrapped text, redone on
+  resize) and `widget-handle-event` (call `next-method` for events they
+  don't handle). `widget-action-handler` is the one action every widget
+  uses. Getters and setters for each property are made with
+  `define-widget-property`; setters redraw at once.
+- **Widgets**: `<tui-label>`; `<tui-menubar>`, a label whose text comes
+  from its key-label alist; `<tui-progress-bar>`; `<tui-terminal>`.
+  Their constructors take `y x height width` then keyword properties;
+  the older exported names still work.
+- **Layout**: a widget's `#:layout` procedure maps the screen's lines
+  and columns to `(y x height width)`; it places the widget when it is
+  made and on every resize.
+- **Demo**: `examples/tui-focus-demo.scm` shows focus, Tab /
+  Shift-Tab and resizing.
+
+Widgets redraw on idle events only while they animate (the terminal
+while it types); an idle screen uses about 1% of a CPU, down from 45%
+before Phase 1.
 
 ## Phase 2: Plain TUI widgets, in dependency order
 
@@ -168,111 +207,15 @@ Notes for building guile-ncurses 3.1 from git:
   ncursesw by itself.
 - The demos need a UTF-8 locale (e.g. `LC_ALL=C.UTF-8`).
 
-## Open question: should this be SDL instead of guile-ncurses?
+## Decided: guile-ncurses, not SDL
 
-The Pip-Boy in the Fallout games is not really a text terminal. It is
-a monochrome raster display pretending to be one: green-on-black with
-scanlines and phosphor glow, an animated Vault Boy, line-drawn boxes
-that wrap the selected tab (with the tab bar's rule broken around the
-selection), small monochrome pictures beside item descriptions, and a
-map. The question is whether a terminal is the right medium for that.
+An SDL backend was considered, because the Pip-Boy of the games is
+really a raster display with scanlines, glow and pixel images rather
+than a text terminal. It was rejected at the start of Phase 1: running
+in an ordinary terminal (and over SSH) is the point of the project, and
+a terminal gets close enough with box-drawing characters, quadrant or
+Braille block art, and 256-colour greens.
 
-### What a terminal can do
-
-More than it first seems.
-
-- **Boxes and tab outlines.** Box-drawing characters already cover
-  this. A selected tab is a `┌──┐` above the label and `┘  └` cut into
-  the rule below it. `border.scm` has the pieces.
-- **Monochrome pictures.** Block characters give sub-cell resolution:
-  half blocks give 1×2 pixels per cell, quadrants 2×2 (what
-  `pip-image.scm` does now), the Unicode 13 sextants 2×3, and Braille
-  2×4. In a single green tint, monochrome is the easy case: 2×4 Braille
-  on an 80×24 terminal is 160×96 pixels, about the size of a Vault Boy
-  sprite.
-- **Simple animation.** The main loop already redraws at 60 fps, and a
-  few frames of a Braille or quadrant sprite swapped on idle events
-  costs very little. The terminal widget's typing effect is the same
-  mechanism.
-- **Colour.** Most terminals do 256 colours, and many do 24-bit
-  colour, which is enough for a convincing green ramp.
-
-What it cannot do: scanlines, glow, curvature, real fonts, pixel-exact
-images, or any graphics finer than a cell grid. Terminal graphics
-protocols (sixel, kitty, iTerm2) can draw real bitmaps, but ncurses
-doesn't know about them, so mixing the two means fighting ncurses over
-who owns the screen, and support varies a lot between terminals.
-
-### What SDL would give
-
-- **Fidelity.** Real CRT effects with a shader pass, real bitmaps,
-  smooth sprite animation, any font, and boxes and lines at pixel
-  precision. It would actually look like the Pip-Boy.
-- **Audio in the same library.** SDL_mixer could replace the
-  hand-written PulseAudio engine, and covers sound effects and local
-  OGG/MP3 playback. Icecast streams would still need an HTTP fetch
-  feeding a decoder, or the external-player approach from Phase 4.
-- **Hardware.** The real-world Pip-Boy builds are a Raspberry Pi with
-  a small LCD and some buttons, not a terminal. SDL runs fullscreen
-  there without X (KMS/DRM) and handles gamepads and rotary encoders.
-- **Guile bindings exist.** guile-sdl2 is a reasonably complete
-  binding, and Chickadee builds a 2D game toolkit with sprites, fonts
-  and shaders on top of it.
-
-### What SDL would cost
-
-- **It stops being a TUI.** No running over SSH, no running inside an
-  existing terminal session. Arguably the charm of the project is a
-  Pip-Boy you can run in xterm.
-- **Text layout becomes our problem.** ncurses (with libunistring)
-  handles cell widths, wide CJK characters and combining marks.
-  With SDL, text shaping and measurement come from SDL_ttf or
-  Chickadee, and bidi and wrapping have to be redone in pixels. Or the
-  renderer draws a fixed character grid itself, which is half a
-  terminal emulator.
-- **Lose ncurses menu and form.** Phase 2 planned to build List Menu
-  and Form on the ncurses menu and form libraries; under SDL those are
-  hand-written.
-- **A rewrite of the drawing layer.** Though that layer is smaller than
-  it sounds: there are roughly 60 direct ncurses calls, concentrated in
-  `render-lib.scm`, the four widgets and `tui-action.scm`. Most of the
-  code (events, actions, hotspots, string wrapping, colour matching,
-  image dithering) doesn't touch ncurses at all.
-
-### A middle path: keep the cell grid, abstract the backend
-
-The widgets already think in a grid of character cells. That model
-fits both media: ncurses draws the grid in a terminal, and an SDL
-backend draws the same grid as glyphs from a bitmap font, plus a
-pixel layer for images and sprites and a CRT shader over everything.
-The widget code stays the same; the SDL backend just gets to cheat
-where the terminal can't. This is how many roguelikes work
-(libtcod, BearLibTerminal).
-
-That would change the plan in three places:
-
-1. **Phase 1, shared widget base:** route all drawing through a small
-   backend interface (put a styled string at y,x; fill a region; draw a
-   box; show, hide and stack a panel; get the next input event)
-   instead of calling ncurses from widgets. `render-lib.scm` becomes
-   that interface, with an ncurses implementation first.
-2. **Phase 2:** write List Menu and Form on pip-tui's own primitives
-   rather than the ncurses menu and form libraries, so they work on
-   both backends. A bit more work, but it also removes the menu
-   library's limits the `list-menu.scm` comments already ran into
-   (no custom overflow arrows).
-3. **Phase 4:** add the SDL backend (guile-sdl2 or Chickadee) as the
-   multimedia step: grid renderer, sprite and image layer, CRT
-   shader, SDL_mixer audio. The image widget then draws Braille or
-   quadrants on ncurses and real pixels on SDL.
-
-### Recommendation
-
-Don't switch outright. The terminal is part of the project's charm,
-and it gets surprisingly close with box-drawing tab outlines and
-Braille sprites. But make the backend abstraction part of Phase 1,
-before more widgets are written directly against ncurses, so an SDL
-backend stays a Phase 4 addition rather than a rewrite. The decision
-point is the start of Phase 1: once List Menu and Form are built on
-the ncurses menu and form libraries, switching gets much more
-expensive.
+So widgets are written directly on guile-ncurses, with no backend
+abstraction layer. List Menu and Form use the ncurses menu and form
+libraries, drawing extras such as the ↑/↓ overflow markers themselves.

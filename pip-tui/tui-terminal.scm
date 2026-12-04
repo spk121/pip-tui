@@ -20,7 +20,7 @@
 (define-module (pip-tui tui-terminal)
   #:use-module (ice-9 optargs)
   #:use-module (srfi srfi-1)
-  #:use-module (srfi srfi-9)
+  #:use-module (oop goops)
   #:use-module (ncurses curses)
   #:use-module (pip-tui action)
   #:use-module (pip-tui typecheck)
@@ -35,7 +35,10 @@
   #:use-module (pip-tui event)
   #:use-module (pip-tui action)
   #:use-module (pip-tui tui-action)
-  #:export (tui-terminal-new
+  #:use-module (pip-tui tui-widget)
+  #:export (<tui-terminal>
+            tui-terminal?
+            tui-terminal-new
             tui-terminal-idle
             TERMINAL_MICROSECONDS_PER_TICK
             ;; tui-terminal-process-event
@@ -47,20 +50,47 @@
             ))
 
 
-(define-record-type <tui-terminal>
-  (%tui-terminal-new panel
-                     text
-                     rendered-text
-                     rendered-text-length
-                     hotspots
-                     state
-                     draw-start-time
-                     draw-last-update-count
-                     hotspot-cur
-                     hotspot-wide
-                     completion-cb
-                     )
-  tui-terminal?
+;;; A tui-terminal reveals its text one character at a time, like the
+;;; terminals of Fallout 4.  [Bracketed] text becomes hotspots that can
+;;; be selected with the arrow keys and Enter, or with the mouse, once
+;;; the text has been drawn.
+
+;;; Properties, in addition to those of <tui-widget>:
+;;; text             a string, or a procedure of no arguments that
+;;;                  returns one
+;;; state            'drawing while the text is being revealed, then
+;;;                  'control while a hotspot can be selected
+;;; draw-start-time  when the text starts being revealed
+;;; completion-cb    a procedure called with the terminal when a
+;;;                  hotspot is selected
+
+(define-class <tui-terminal> (<tui-widget>)
+  (text-color #:init-keyword #:text-color #:init-value COLOR_INDEX_GREEN)
+  (text #:init-keyword #:text #:init-value "")
+  (rendered-text #:init-value #f)
+  (rendered-text-length #:init-value #f)
+  (hotspots #:init-value '())
+  (state #:init-keyword #:state #:init-value 'drawing)
+  (draw-start-time #:init-keyword #:draw-start-time #:init-value #f)
+  (draw-last-update-count #:init-value 0)
+  (hotspot-cur #:init-value 0)
+  (hotspot-wide #:init-value #f)        ; do hotspots take a whole line?
+  (completion-cb #:init-keyword #:completion-cb #:init-value #f))
+
+(define (tui-terminal? x)
+  (is-a? x <tui-terminal>))
+
+;; Short accessors for the slots, used throughout this module.
+(define-syntax define-slot-accessors
+  (syntax-rules ()
+    ((_ (slot getter setter) ...)
+     (begin
+       (begin
+         (define (getter w) (slot-ref w 'slot))
+         (define (setter w v) (slot-set! w 'slot v)))
+       ...))))
+
+(define-slot-accessors
   (panel %panel %set-panel!)
   (text %text %set-text!)
   (rendered-text %rendered-text %set-rendered-text!)
@@ -71,10 +101,9 @@
   (draw-last-update-count %draw-last-update-count %set-draw-last-update-count!)
   (hotspot-cur %hotspot-cur %set-hotspot-cur!)
   (hotspot-wide %hotspot-wide %set-hotspot-wide!)
-  (completion-cb %completion-cb %set-completion-cb!)
-  )
+  (completion-cb %completion-cb %set-completion-cb!))
 
-;; (define TERMINAL_CHARACTERS_PER_SECOND 2)
+(define TERMINAL_CHARACTERS_PER_SECOND 2)
 ;; (define TERMINAL_CHARACTERS_PER_SECOND 30) ; ~300 baud
 (define TERMINAL_CHARACTERS_PER_SECOND 74) ; Fallout-4 like
 ;; (define TERMINAL_CHARACTERS_PER_SECOND 120) ; ~1200 baud
@@ -99,7 +128,7 @@ text."
   (assert-tui-terminal TT)
   (let ([render (string-render (->string (%text TT))
                                4 ;tabsize
-                               (coords-get-width (window-relative-coords (%panel TT)))
+                               (coords-get-width (widget-content-coords TT))
                                'left
                                #f)])
     (%set-rendered-text-length! TT (string-list-length render))
@@ -107,33 +136,20 @@ text."
     (%set-hotspots! TT (hotspots-from-string-list (%rendered-text TT)))
     ))
 
-(define* (tui-terminal-new y x width height text
-                           #:key draw-start-time (state 'drawing)
-                           (completion-cb #f))
-  "Creates a new terminal using TEXT, which is either a Guile string
-or a Guile procedure that takes no arguments that, when called,
-produces a string.  The DRAW-START-TIME is when the text of the
-terminal will outputting, one character at a time, to the screen.  The
-STATE is either 'drawing or 'control."
-  (let* ((pan (newwin width height y x #:panel #t))
-         (TT (%tui-terminal-new pan     ;panel
-                                text    ; text
-                                #f      ; rendered text
-                                #f      ; rendered text length
-                                '()     ; hotspots
-                                state
-                                draw-start-time
-                                #f      ; draw last update time
-                                0       ; current hotspot index
-                                #f      ; are hotspots "wide"? e.g. do they take a whole line
-                                completion-cb ; a func to call when a selection is made
-                                )))
-    (unless draw-start-time
-            (%set-draw-start-time! TT (now)))
-    (%set-draw-last-update-count! TT 0)
-    (render-text! TT)
-    (render TT)
-    TT))
+(define (tui-terminal-new y x height width text . properties)
+  "Create a terminal of HEIGHT lines and WIDTH columns with its top-left
+corner at line Y, column X, showing TEXT, which is a string or a
+procedure of no arguments that returns one.  PROPERTIES are keywords and
+values: #:draw-start-time is when the text starts being revealed
+(default now), #:state is 'drawing or 'control, and #:completion-cb is
+called with the terminal when a hotspot is selected."
+  (apply make <tui-terminal> #:y y #:x x #:height height #:width width
+         #:text text properties))
+
+(define-method (widget-prepare! (TT <tui-terminal>))
+  (unless (%draw-start-time TT)
+    (%set-draw-start-time! TT (now)))
+  (render-text! TT))
 
 (define (tui-terminal-get-completion-cb TT)
   (%completion-cb TT))
@@ -141,22 +157,7 @@ STATE is either 'drawing or 'control."
 (define (tui-terminal-set-completion-cb! TT func)
   (%set-completion-cb! TT func))
 
-(define (compute-coords-list TT)
-  (window-relative-coords (%panel TT)))
-
-(define (do-background TT coords-list)
-  (render-background (%panel TT)
-                     #:coords-list coords-list
-                     #:bg-color COLOR_INDEX_BLACK
-                     #:fg-color COLOR_INDEX_GREEN))
-
-(define (do-border TT coords-list)
-  coords-list)
-
-(define (do-padding TT coords-list)
-  coords-list)
-
-(define (do-text TT coords-list)
+(define-method (widget-draw (TT <tui-terminal>) coords-list)
   (let ([panel (%panel TT)]
         [text (%text TT)]
         [n (inexact->exact (round (* TERMINAL_CHARACTERS_PER_SECOND
@@ -171,8 +172,9 @@ STATE is either 'drawing or 'control."
         (begin
           (render-text panel text #:coords-list coords-list
                        #:line-wrap #t
-                       #:fg-color COLOR_INDEX_GREEN
-                       #:bg-color COLOR_INDEX_BLACK
+                       #:attr (widget-attributes TT)
+                       #:fg-color (widget-text-color TT)
+                       #:bg-color (widget-bg-color TT)
                        #:max-codepoints n)
           (when (> n nprev)
                 (let* ((new-rendered-text (string-render (%text TT) 4 (coords-get-width coords-list) 'left #f))
@@ -194,8 +196,9 @@ STATE is either 'drawing or 'control."
         (begin
           
           (render-text panel text #:coords-list coords-list
-                       #:fg-color COLOR_INDEX_GREEN
-                       #:bg-color COLOR_INDEX_BLACK
+                       #:attr (widget-attributes TT)
+                       #:fg-color (widget-text-color TT)
+                       #:bg-color (widget-bg-color TT)
                        #:line-wrap #t)
           (if (and (%hotspot-cur TT) (not (null-list? (%hotspots TT))))
               (let* ([highlight (list-ref (%hotspots TT) (%hotspot-cur TT))])
@@ -205,21 +208,22 @@ STATE is either 'drawing or 'control."
                                   (hotspot-get-end-y highlight)
                                   (hotspot-get-end-x highlight)
                                   #:coords-list coords-list
-                                  #:hotspot-attr A_NORMAL
-                                  #:hotspot-fg-color COLOR_INDEX_BLACK
-                                  #:hotspot-bg-color COLOR_INDEX_GREEN
+                                  ;; The selected link is drawn in reverse.
+                                  #:hotspot-attr (widget-attributes TT)
+                                  #:hotspot-fg-color (widget-bg-color TT)
+                                  #:hotspot-bg-color (widget-text-color TT)
                                   #:full-width #t)))))
     ))
 
 (define (render TT)
-  (do-text TT
-           (do-padding TT
-                       (do-border TT
-                                  (do-background TT
-                                                 (compute-coords-list TT))))))
+  (widget-render! TT))
 
 (define (tui-terminal-idle TT)
-  (render TT))
+  "Reveal more of the text.  Once all of it is drawn, the terminal
+changes only in response to keys and the mouse, so idle events no
+longer redraw it."
+  (when (eq? (%state TT) 'drawing)
+    (render TT)))
 
 
 (define (check-for-hotspot TT y x)
@@ -300,9 +304,18 @@ STATE is either 'drawing or 'control."
        [(and (eq? 'control (%state TT))
 	     (or (eq? BUTTON1_PRESSED (fifth m))
 		 (eq? BUTTON1_CLICKED (fifth m))))
-	(let ([pos (mouse-trafo (%panel TT) (third m) (second m) #f)])
+	(let ([pos (mouse-trafo (%panel TT) (third m) (second m) #f)]
+	      [content (widget-content-coords TT)])
 	  (when pos
-	    (let ([spot (check-for-hotspot TT (car pos) (cadr pos))])
+	    ;; Hotspots are positioned relative to the text, which starts
+	    ;; inside the border and padding.  A click outside the text
+	    ;; area is ignored: a link that wraps would otherwise match
+	    ;; clicks on the border or padding beside it.
+	    (let* ([y (- (car pos) (coords-get-start-y content))]
+		   [x (- (cadr pos) (coords-get-start-x content))]
+		   [spot (and (< -1 y (coords-get-height content))
+			      (< -1 x (coords-get-width content))
+			      (check-for-hotspot TT y x))])
 	      (when spot
 		(%set-hotspot-cur! TT spot)
 		(render TT)
@@ -316,18 +329,19 @@ STATE is either 'drawing or 'control."
 
        [else #f]))))
 
-(define (tui-terminal-action-activate TT event state)
+(define-method (widget-handle-event (TT <tui-terminal>) event)
   (cond
    ((idle-event? event)
-    (tui-terminal-idle TT))
+    (tui-terminal-idle TT)
+    #f)
    ((mouse-event? event)
-    (tui-terminal-mouse-action-activate TT event state))
+    (tui-terminal-mouse-action-activate TT event #f))
    ((kbd-event? event)
-    (tui-terminal-kbd-action-activate TT event state))))
+    (tui-terminal-kbd-action-activate TT event #f))
+   (else
+    (next-method))))
 
-(define (tui-terminal-action-handler)
-  (action-new "tui-terminal" #t '() tui-terminal-action-activate #t))
-
+(define tui-terminal-action-handler widget-action-handler)
 
 (define (tui-terminal-hotspot-cur TT)
   (assert-tui-terminal TT)
