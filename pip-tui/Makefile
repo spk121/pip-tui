@@ -184,7 +184,7 @@ tui-action.go: typecheck.go pip-color-names.go time.go action-map.go event.go
 tui-widget.go: coords.go action.go render-lib.go pip-color-names.go
 tui-label.go: render-lib.go tui-widget.go
 tui-progress-bar.go: string-lib.go pip-color-names.go coords.go render-lib.go tui-widget.go
-tui-terminal.go: typecheck.go time.go data-lib.go string-lib.go hotspot.go coords.go event.go action.go pip-color-names.go render-lib.go tui-action.go
+tui-terminal.go: typecheck.go time.go data-lib.go string-lib.go hotspot.go coords.go event.go action.go pip-color-names.go render-lib.go tui-action.go tui-widget.go
 tui-menubar.go: data-lib.go event.go tui-action.go tui-widget.go tui-label.go
 pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go
 png.go:
