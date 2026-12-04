@@ -49,14 +49,53 @@ widget library. Plain TUI elements come first; multimedia comes last.
 
 ## Phase 1: Framework fixes that later widgets depend on
 
-- [ ] Keyboard focus and event routing: a focused widget, Tab /
+- [x] Keyboard focus and event routing: a focused widget, Tab /
       Shift-Tab to move focus, actions returning `#t` stop propagation.
-- [ ] Shared widget base: panel, border, padding, colours, alignment,
+- [x] Shared widget base: panel, border, padding, colours, alignment,
       show/hide, move, resize. Rebuild the four existing widgets on it.
-- [ ] Resize handling: deliver resize events so each widget re-lays
+- [x] Resize handling: deliver resize events so each widget re-lays
       itself out.
-- [ ] Main loop: wait on input with a timeout instead of the fixed
+- [x] Main loop: wait on input with a timeout instead of the fixed
       1 ms sleep; keep idle events for animation.
+
+### How the framework works now
+
+- **Events** (`action-map-process-event`): keyboard, mouse and
+  symbolic events stop at the first action that returns exactly `#t`;
+  idle and resize events go to every action.
+- **Focus** lives in the action map. Targets added with
+  `action-map-add-focusable!` get keys only while focused; Tab and
+  Shift-Tab move the focus unless the focused target consumes them;
+  keys the focused target passes on go to non-focusable targets such as
+  menubar hotkeys. Focus changes send `(focus-in . TARGET)` and
+  `(focus-out . TARGET)`. A map with no focusable targets routes keys
+  as before.
+- **Main loop** waits in `getch` until input arrives or the next idle
+  event is due. Idle events run 100 times a second, even under
+  continuous input; the screen is repainted at most 60 times a second.
+- **Widget base** (`(pip-tui tui-widget)`, GOOPS): `<tui-widget>` owns
+  the panel and the common properties (border, padding, colours,
+  attributes, alignment, `focus-border-color`, `layout`), draws
+  background, border and padding, and calls the subclass's
+  `widget-draw` for the contents. Subclasses can also define
+  `widget-prepare!` (derived state such as wrapped text, redone on
+  resize) and `widget-handle-event` (call `next-method` for events they
+  don't handle). `widget-action-handler` is the one action every widget
+  uses. Getters and setters for each property are made with
+  `define-widget-property`; setters redraw at once.
+- **Widgets**: `<tui-label>`; `<tui-menubar>`, a label whose text comes
+  from its key-label alist; `<tui-progress-bar>`; `<tui-terminal>`.
+  Their constructors take `y x height width` then keyword properties;
+  the older exported names still work.
+- **Layout**: a widget's `#:layout` procedure maps the screen's lines
+  and columns to `(y x height width)`; it places the widget when it is
+  made and on every resize.
+- **Demo**: `examples/tui-focus-demo.scm` shows focus, Tab /
+  Shift-Tab and resizing.
+
+Widgets redraw on idle events only while they animate (the terminal
+while it types); an idle screen uses about 1% of a CPU, down from 45%
+before Phase 1.
 
 ## Phase 2: Plain TUI widgets, in dependency order
 
