@@ -186,7 +186,7 @@ tui-terminal.go: typecheck.go time.go data-lib.go string-lib.go hotspot.go coord
 tui-menubar.go: string-lib.go event.go action.go action-map.go tui-action.go data-lib.go border.go coords.go pip-colors.go pip-color-names.go render-lib.go
 pip-tui.go: action.go action-map.go event.go tui-action.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go
 png.go:
-pulseaudio.go: action.go
+pulseaudio.go: action.go event.go
 pip-image.go: pip-colors.go
 
 check: core

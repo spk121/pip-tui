@@ -16,7 +16,7 @@
 	#:y 1 #:x 0)
 (move mainwin 2 0)
 (do ((i 1 (1+ i)))
-    ((>= i (color-pairs)))
+    ((>= i (min (colors) (color-pairs))))
   (init-pair! i 0 i)
   (attr-set! mainwin A_NORMAL i)
   (let ((cc (color-content i)))

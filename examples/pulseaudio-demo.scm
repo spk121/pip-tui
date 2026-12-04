@@ -1,13 +1,18 @@
+;; A terminal widget that clicks as each character appears.  Needs a
+;; running PulseAudio (or PipeWire's PulseAudio) server to be heard;
+;; without one it runs silently.
+
 (use-modules
  (ncurses curses)
  (ncurses panel)
  (pip-tui pip-color-names)
  (pip-tui pip-colors)
- (pip-tui string-lib)
  (pip-tui tui-terminal)
+ (pip-tui action)
+ (pip-tui action-map)
+ (pip-tui event)
  (pip-tui tui-action)
- (pip-tui pulseaudio)
- )
+ (pip-tui pulseaudio))
 
 (setlocale LC_ALL "")
 (define mainwin (initscr))
@@ -18,59 +23,31 @@
 (noecho!)
 (mousemask (logior ALL_MOUSE_EVENTS REPORT_MOUSE_POSITION))
 
-
-;; Make a terminal widget
 (define (finalize term)
   (enqueue-symbolic-action 'main-loop-detach term)
-  ;; (tui-terminal-hide term)
   (enqueue-symbolic-action 'main-loop-break term))
 
-(define TT (tui-terminal-new 4 1 25 45 "HELLO!"
+(define TT (tui-terminal-new 4 1 10 45
+			     "HELLO! Each character makes a click. [OK]"
 			     #:completion-cb finalize))
 
-(define (audio-iterate . dummy)
-  (%pa-iterate))
-
-;; Make an action map
 (define amap (action-map-new '()))
-(add-action-entry amap
-		  (action-entry-new
-		   (action-new "audio-tick" #t #f audio-iterate #f)
-		   #f default-tick-event-handler))
-(add-action-entry amap
-		  (action-entry-new
-		   (action-new "tui-terminal-mouse" #t #f tui-terminal-mouse-action-activate #f)
- 		   TT default-mouse-event-handler))
-(add-action-entry amap
-		  (action-entry-new
-		   (action-new "tui-terminal-kbd" #t #f tui-terminal-kbd-action-activate #f)
-		   TT default-kbd-event-handler))
-(add-action-entry amap
-		  (action-entry-new
-		   (action-new "tui-terminal-tick" #t #f tui-terminal-tick-action-activate #f)
-		   TT default-tick-event-handler))
+(action-map-add-action! amap (tui-terminal-action-handler) TT)
+(action-map-add-action! amap (pulseaudio-idle-handler) #f)
+
+(define (click-action-activate TT event state)
+  (when (symbolic-event? event)
+    (let ((c (event-get-data event)))
+      (when (eqv? (car c) 'sound-terminal-glyph-new)
+	(simple-tone 0 0 (list 0.001 0.01 5000 0.5 0.4))
+	#f))))
+
+(action-map-add-action!
+ amap
+ (action-new "sound-terminal-glyph-new" #t '() click-action-activate #f)
+ TT)
 
 (main-loop amap)
 
 (endwin)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(newline)
-(format #t "+++++++++++++++++++++++++++++++++++++++++++++++~%")
-(format #t "USER CHOSE ~S~%" (tui-terminal-hotspot-cur TT))
-(newline)
-
-
+(format #t "Audio state at exit: ~a~%" (audio-state))

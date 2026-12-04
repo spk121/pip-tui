@@ -7,7 +7,7 @@
 	     (ncurses curses)
 	     (ncurses panel))
 
-(define img (read-png "./images/gaucho.png"))
+(define img (read-png "./images/small_gaucho.png"))
 ;; (write (array? img))
 ;; (newline)
 ;; (write img) (newline)

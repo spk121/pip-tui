@@ -805,10 +805,17 @@ void pulse_finalize_audio()
   // g_debug("PulseAudio finalization complete");
 }
 
+/* Called from the TUI main loop on every idle event, so it must not
+   block: with no sound server the context fails and a blocking
+   iteration would never return, freezing the UI.  */
 SCM
 pa_iterate (void)
 {
-  xpa_mainloop_blocking_iterate (pulse.loop);
+  if (pulse.loop == NULL || pulse.finalize
+      || pulse.state == PA_CONTEXT_FAILED
+      || pulse.state == PA_CONTEXT_TERMINATED)
+    return SCM_UNSPECIFIED;
+  pa_mainloop_iterate (pulse.loop, 0, NULL);
   return SCM_UNSPECIFIED;
 }
 

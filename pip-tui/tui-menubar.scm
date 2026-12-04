@@ -19,6 +19,8 @@
 	    tui-menubar-hide
 	    tui-menubar-show
 	    tui-menubar-resize
+	    tui-menubar-set-key-label-alist!
+	    tui-menubar-get-key-label-alist
 	    %tui-menubar-get-panel
 	    tui-menubar-action-handler
 	    ))
@@ -196,7 +198,7 @@ CDR is a short string into a single string like the following..
 			     val)))
 			kv)])
     (if (<= (length entry-strings) 1)
-	entry-string
+	(if (null? entry-strings) "" (car entry-strings))
 	;; else
 	(let loop ([result (car entry-strings)]
 		   [cur (cadr entry-strings)]
@@ -260,10 +262,11 @@ is inside of the border."
   (%tui-menubar-set-vertical-padding! tui-menubar n-chars)
   (tui-menubar-render-text! tui-menubar))
 
-(define (tui-menubar-set-text! tui-menubar str)
-  "Sets the text within the tui-menubar widget.  It overwrites any
-text that was there before."
-  (%tui-menubar-set-text! tui-menubar str)
+(define (tui-menubar-set-key-label-alist! tui-menubar kv)
+  "Sets the key/label alist of the tui-menubar widget, replacing the
+entries that were there before.  Each entry's CAR is an ncurses key and
+its CDR is a short label."
+  (%tui-menubar-set-key-label-alist! tui-menubar kv)
   (tui-menubar-render-text! tui-menubar))
 
 (define (tui-menubar-set-attributes! tui-menubar tui-attr)
@@ -302,9 +305,9 @@ width."
   (%tui-menubar-set-line-wrap! tui-menubar wrap)
   (tui-menubar-render-text! tui-menubar))
 
-(define (tui-menubar-get-text tui-menubar)
-  "Fetches the text from a menubar as a simple string."
-  (%tui-menubar-get-text tui-menubar))
+(define (tui-menubar-get-key-label-alist tui-menubar)
+  "Fetches the key/label alist of a menubar."
+  (%tui-menubar-get-key-label-alist tui-menubar))
 
 (define (tui-menubar-get-border-type tui-menubar)
   "Returns the current border-type, which should be one of

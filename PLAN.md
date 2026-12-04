@@ -44,9 +44,8 @@ widget library. Plain TUI elements come first; multimedia comes last.
       (`string-lib`, `hotspot`, `data-lib`, `coords`, `action`,
       `action-map`) and wire them to `make check`. Fix the `coords`
       bugs.
-- [ ] Build against guile-ncurses 3.x and run the four existing demos,
-      fixing whatever the port broke. (Needs guile-ncurses installed;
-      see "Status of Phase 0" below.)
+- [x] Build against guile-ncurses 3.x and run the four existing demos,
+      fixing whatever the port broke.
 
 ## Phase 1: Framework fixes that later widgets depend on
 
@@ -105,7 +104,7 @@ widget library. Plain TUI elements come first; multimedia comes last.
 
 ## Status of Phase 0
 
-Building and testing:
+Phase 0 is complete. Building and testing:
 
 ```sh
 make            # core + TUI modules (TUI needs guile-ncurses 3.x)
@@ -116,29 +115,58 @@ make check      # unit tests (need only `make core`)
 ./uninstalled-env guile examples/tui-label-demo.scm
 ```
 
-Done and verified under Guile 3.0.9:
-- `make core`, `make media` and `make check` (5 test files, all
-  passing). The PNG reader decodes `images/small_gaucho.png`; the
-  PulseAudio module loads and reports `failed` cleanly when no sound
-  server is running.
-- `coords` and `event` reference `(ncurses curses)` lazily, so they and
-  `action-map` load without guile-ncurses and are unit tested.
-- Bugs fixed along the way: `coords-zero-area?` used `and` instead of
-  `or`; `string-trim-right-to-width` counted codepoints instead of
-  cells; `data-lib` used `uniform-vector?`, removed in Guile 3;
-  `bidi.c` leaked three buffers per call; `pulseaudio.c` did not
-  compile (missing headers, undefined `PIP_API`, a call to a
-  never-written `func`) and wrote debug files `wave.txt` / `noise.txt`
-  every 100 tones.
-- Every `.scm` file except `list-menu.scm` (Phase 2) reads without
-  syntax errors.
+Verified under Guile 3.0.9 and guile-ncurses 3.1 (built from source
+against ncursesw 6.4) on Ubuntu 24.04:
+- `make`, `make media`, `make image` and `make check` build cleanly
+  (5 test files, all passing). The only compiler warnings left are the
+  expected "possibly unbound" ones for procedures defined by C
+  extensions, and unused variables in `pulseaudio.c`.
+- The four widget demos (`tui-label-demo`, `tui-progress-bar-demo`,
+  `tui-menubar-demo`, `tui-terminal-demo`) run in an 80×24
+  xterm-256color terminal, draw correctly, respond to keys and exit
+  cleanly. So do `tui-label-resize`, `color-table`,
+  `color-names-table`, `highlight-test`, `png-dither-demo` and
+  `pulseaudio-demo`.
 
-Still open:
-- The TUI tier (`make tui`), `make image` and the demos have not been
-  compiled or run, because guile-ncurses could not be installed in
-  the environment where the port was done. The next step is to install
-  guile-ncurses 3.x, run `make && make image`, and run each demo with
-  `./uninstalled-env`.
+Bugs fixed during the Phase 0 port:
+- `coords-zero-area?` used `and` instead of `or`;
+  `string-trim-right-to-width` counted codepoints instead of cells;
+  `data-lib` used `uniform-vector?`, removed in Guile 3; `bidi.c`
+  leaked three buffers per call; `pulseaudio.c` did not compile and
+  wrote debug files every 100 tones.
+- `uninstalled-env` was listed in `.gitignore` (copied from
+  guile-ncurses), so it had never been committed.
+- `tui-terminal-demo` passed the action constructors
+  `tui-terminal-action-handler` and `pulseaudio-idle-handler` instead
+  of calling them.
+- `audio-iterate` did a blocking PulseAudio iteration, so with no
+  sound server running the main loop froze before drawing anything.
+  It is now non-blocking and skips a failed context.
+- `pulseaudio.scm` used `idle-event?` without importing
+  `(pip-tui event)`.
+- `tui-menubar`: a one-entry menubar referenced an unbound
+  `entry-string`; the unexported text getter and setter called
+  accessors that do not exist, and are now
+  `tui-menubar-get-key-label-alist` and
+  `tui-menubar-set-key-label-alist!`.
+- `read-png` did not check `fopen` and called `abort()` on any libpng
+  error, so a missing file segfaulted; it now raises a Scheme error and
+  frees its buffers. `png-dither-demo` named a nonexistent
+  `images/gaucho.png`.
+- `color-table` looped over every colour pair (65536 under ncurses 6),
+  past the 256 colours and past guile-ncurses' `short` limit.
+- `pulseaudio-demo` used an action API that predated the current one;
+  rewritten on `action-map-add-action!`.
+
+Notes for building guile-ncurses 3.1 from git:
+- `configure.ac` asks for Autoconf 2.73; Ubuntu 24.04 has 2.71, which
+  works if `AC_PREREQ` is lowered.
+- Do not pass `--with-ncursesw`: `AC_ARG_WITH` sets
+  `with_ncursesw=no` whenever the option is given at all, so it builds
+  against narrow `libncurses` and every box-drawing and block character
+  prints as `M-b~V~H`. Leave the option out and configure finds
+  ncursesw by itself.
+- The demos need a UTF-8 locale (e.g. `LC_ALL=C.UTF-8`).
 
 ## Open question: should this be SDL instead of guile-ncurses?
 
