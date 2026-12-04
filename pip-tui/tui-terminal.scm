@@ -216,7 +216,11 @@ called with the terminal when a hotspot is selected."
   (widget-render! TT))
 
 (define (tui-terminal-idle TT)
-  (render TT))
+  "Reveal more of the text.  Once all of it is drawn, the terminal
+changes only in response to keys and the mouse, so idle events no
+longer redraw it."
+  (when (eq? (%state TT) 'drawing)
+    (render TT)))
 
 
 (define (check-for-hotspot TT y x)

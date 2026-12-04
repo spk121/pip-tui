@@ -63,9 +63,6 @@ strings into a string like 'X) INSPECT  R) DROP  C) CYCLE DAMAGE'."
 
 (define-method (widget-handle-event (w <tui-menubar>) event)
   (cond
-   [(idle-event? event)
-    (widget-render! w)
-    #f]
    [(kbd-event? event)
     ;; If the key is in the key-label alist, enqueue a signal and
     ;; return #t so that no other widget gets the key.
