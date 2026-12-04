@@ -53,6 +53,44 @@
 (test-equal "remove by name" 0
   (length (action-map-lookup-action-entries-by-name amap "rec")))
 
+;; Propagation: #t from a callback stops keyboard, mouse and symbolic
+;; events, but idle and resize events reach every entry.
+(define seen '())
+(define (seer result)
+  (lambda (target event state)
+    (set! seen (cons target seen))
+    result))
+(define pmap (action-map-new '()))
+(action-map-add-action! pmap (action-new "p" #t #f (seer #f) #f) 'a)
+(action-map-add-action! pmap (action-new "p" #t #f (seer #t) #f) 'b)
+(action-map-add-action! pmap (action-new "p" #t #f (seer #f) #f) 'c)
+
+(set! seen '())
+(test-assert "consumed event reports #t"
+  (action-map-process-event pmap (kbd-event-new #\x)))
+(test-equal "#t stops a kbd event" '(a b) (reverse seen))
+
+(set! seen '())
+(action-map-process-event pmap (symbolic-event-new 'ping '()))
+(test-equal "#t stops a symbolic event" '(a b) (reverse seen))
+
+(set! seen '())
+(action-map-process-event pmap (idle-event-new 1.0 0.1))
+(test-equal "idle events are broadcast" '(a b c) (reverse seen))
+
+(set! seen '())
+(action-map-process-event pmap (resize-event-new '()))
+(test-equal "resize events are broadcast" '(a b c) (reverse seen))
+
+(define tmap (action-map-new '()))
+(action-map-add-action! tmap (action-new "p" #t #f (seer 'truthy) #f) 'a)
+(action-map-add-action! tmap (action-new "p" #t #f (seer #f) #f) 'b)
+(set! seen '())
+(test-assert "unconsumed event reports #f"
+  (not (action-map-process-event tmap (kbd-event-new #\x))))
+(test-equal "only #t, not any true value, stops an event"
+  '(a b) (reverse seen))
+
 ;; Events
 (test-assert "kbd-event?" (kbd-event? (kbd-event-new #\a)))
 (test-assert "idle-event?" (idle-event? (idle-event-new 1.0 0.1)))

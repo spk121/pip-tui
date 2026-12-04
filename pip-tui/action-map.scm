@@ -163,25 +163,29 @@ and TARGET.  If found, and if the action is set inactive."
     (when AE
           (action-disable! (car AE)))))
 
+(define (broadcast-event? event)
+  "Idle and resize events go to every entry: each widget needs them to
+animate or re-lay itself out, whatever another widget did with them."
+  (or (idle-event? event)
+      (resize-event? event)))
+
 (define (action-map-process-event amap event)
-  "Send EVENT to the event handlers in the ACTION MAP.  Every <action>/TARGET
-pair in the action map AMAP will receive the event."
+  "Send EVENT to the actions in the action map AMAP, in the order they
+were added.  Keyboard, mouse and symbolic events stop at the first
+action whose callback returns #t; idle and resize events always reach
+every action.  Returns #t if an action consumed the event."
   (assert-action-map amap)
   (assert-event event)
-  (do ((i 0 (1+ i))) ((>= i (length (get-entries amap))))
-
-    (let ([entry (list-ref (get-entries amap) i)])
-      ;; (addstr (stdscr)
-      ;;         (format #f "~s ~s  "
-      ;;              (action-get-name (car entry)) (action-get-state (car entry))
-      ;;              ;; (action-get-name (car entry)) (action-get-state (car entry))
-      ;;              )
-      ;;         #:y 1 #:x 0)
-      ;; (refresh (stdscr))
-
-      (action-activate (car entry)      ; action
-                       (cdr entry)      ; target
-                       event            ; event
-                       ))))
-
-
+  (let ([broadcast (broadcast-event? event)])
+    ;; Walk a copy of the entries, so that an action that adds or
+    ;; removes entries does not disturb this pass.
+    (let loop ([entries (list-copy (get-entries amap))])
+      (cond
+       [(null? entries) #f]
+       [(and (eq? #t (action-activate (caar entries)  ; action
+                                      (cdar entries)  ; target
+                                      event))
+             (not broadcast))
+        #t]
+       [else
+        (loop (cdr entries))]))))

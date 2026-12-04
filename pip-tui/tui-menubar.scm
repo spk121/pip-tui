@@ -386,12 +386,12 @@ of 'top, 'center, or 'bottom."
 (define tui-menubar-kbd-action-activate
   (lambda (TM event state)
     (let ((key (event-get-data event)))
-      ;; If a keypress matches a key in the key-label alist
-      ;; enqueue a signal
-      ((lambda (K)
-	 (when K
-	   (enqueue-symbolic-action 'menubar-keypress (list key K TM))))
-       (assoc-ref (%tui-menubar-get-key-label-alist TM) key)))))
+      ;; If a keypress matches a key in the key-label alist, enqueue a
+      ;; signal and return #t so that no other widget gets the key.
+      (let ([K (assoc-ref (%tui-menubar-get-key-label-alist TM) key)])
+	(when K
+	  (enqueue-symbolic-action 'menubar-keypress (list key K TM)))
+	(and K #t)))))
 
 (define (tui-menubar-action-activate TT event state)
   (cond
