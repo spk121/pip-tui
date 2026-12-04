@@ -70,7 +70,6 @@ stamp-h1
 stamp-vti
 test-driver
 texinfo.tex
-uninstalled-env
 version.texi
 
 # from automake tests

@@ -2,6 +2,7 @@
   #:use-module (system foreign)
   #:use-module (rnrs bytevectors)
   #:use-module (pip-tui action)
+  #:use-module (pip-tui event)
   #:export (%audio-buffers
             audio-iterate
             audio-state

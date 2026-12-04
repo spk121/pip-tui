@@ -36,8 +36,8 @@
 
 ;; Make an action map
 (define amap (action-map-new '()))
-(action-map-add-action! amap tui-terminal-action-handler TT)
-(action-map-add-action! amap pulseaudio-idle-handler #f)
+(action-map-add-action! amap (tui-terminal-action-handler) TT)
+(action-map-add-action! amap (pulseaudio-idle-handler) #f)
 
 (define (sound-action-activate TT event state)
   (when (symbolic-event? event)
