@@ -308,11 +308,14 @@ longer redraw it."
 	      [content (widget-content-coords TT)])
 	  (when pos
 	    ;; Hotspots are positioned relative to the text, which starts
-	    ;; inside the border and padding.
-	    (let ([spot (check-for-hotspot
-			 TT
-			 (- (car pos) (coords-get-start-y content))
-			 (- (cadr pos) (coords-get-start-x content)))])
+	    ;; inside the border and padding.  A click outside the text
+	    ;; area is ignored: a link that wraps would otherwise match
+	    ;; clicks on the border or padding beside it.
+	    (let* ([y (- (car pos) (coords-get-start-y content))]
+		   [x (- (cadr pos) (coords-get-start-x content))]
+		   [spot (and (< -1 y (coords-get-height content))
+			      (< -1 x (coords-get-width content))
+			      (check-for-hotspot TT y x))])
 	      (when spot
 		(%set-hotspot-cur! TT spot)
 		(render TT)
