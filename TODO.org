@@ -1,11 +1,15 @@
 * Widgets
-** TODO label
+** DONE label
    Param: label text
 
    A block of text in a panel, maybe with a frame.
 
    It has no return value.
 ** TODO terminal
+   Implemented as tui-terminal: revealed text and selectable links work.
+   Still to do: the sounds (Phase 4) and clicking to reveal all text
+   (Enter does it now).
+
    Param: text maybe containing selectable links
 
    A block of text in a panel.  The characters are revealed one at a
@@ -27,7 +31,9 @@
    choice selects, and makes a noise.  There is a frame.
 
    It returns the pressed button.
-** TODO inline menu
+** DONE inline menu
+   Implemented as tui-menubar, without the circled letters.
+
    Param: an alist of keynames and short labels.
 
    A horizontally oriented menu of choices.  Each choice has
@@ -68,7 +74,7 @@
    on one line, but, the EXPLANATION can be multiple lines.
 
    Returns selected item.
-** TODO progress bar
+** DONE progress bar
    Param: a key and a fraction
 
    A label and a progress bar.
