@@ -66,48 +66,55 @@ a 'main-loop-break signal to the queue."
 	[last-idle-time (now)]
 	[last-draw-time (now)]
 	[idle-duration (/ 1.0 IDLES_PER_SECOND)])
+
+    (define (handle! evt)
+      (when verbose
+	(move (stdscr) 0 0)
+	(addstr (stdscr) (format #f "~s: ~s     " (now) evt))
+	(refresh (stdscr)))
+      (cond
+       ;; Certain symbolic actions are process by the main loop
+       [(and (symbolic-event? evt) (eq? 'main-loop-break (car (event-get-data evt))))
+	(set! running #f)]
+       [(and (symbolic-event? evt) (eq? 'main-loop-verbose (car (event-get-data evt))))
+	(set! verbose #t)]
+       [(and (symbolic-event? evt) (eq? 'main-loop-quiet (car (event-get-data evt))))
+	(set! verbose #f)]
+       [(and (symbolic-event? evt) (eq? 'main-loop-slow (car (event-get-data evt))))
+	(set! idle-duration 1.0)]
+       [(and (symbolic-event? evt) (eq? 'main-loop-default (car (event-get-data evt))))
+	(set! idle-duration (/ 1.0 IDLES_PER_SECOND))]
+       [(and (symbolic-event? evt) (eq? 'main-loop-fast (car (event-get-data evt))))
+	(set! idle-duration 0.0)]
+
+       [(and (symbolic-event? evt) (eq? 'main-loop-detach (car (event-get-data evt))))
+	(action-map-remove-action-entries-by-target! amap (cdr (event-get-data evt)))]
+
+       [else
+	(action-map-process-event amap evt)]))
+
     (while running
-      ;; Symbolic actions come first, then an idle event if one is due;
-      ;; otherwise wait for input until the next idle event is due.
-      (let* ([sym (dequeue-symbolic-action)]
-	     [idle-due (+ last-idle-time idle-duration)]
-	     [evt (cond
-		   [sym (symbolic-event-new (car sym) (cdr sym))]
-		   [(>= (now) idle-due) #f]
-		   [else (wait-for-input (- idle-due (now)))])])
-	(unless evt
-	  (let ([time-cur (now)])
-	    (set! evt (idle-event-new time-cur (- time-cur last-idle-time)))
-	    (set! last-idle-time time-cur)))
+      ;; Each pass handles a queued symbolic action if there is one;
+      ;; otherwise it waits for input until the next idle event is due,
+      ;; or only polls if that is already due.  Then, if an idle event
+      ;; is due, it sends one.  So neither input nor idle events can
+      ;; starve the other, even with main-loop-fast or slow handlers.
+      (let ([sym (dequeue-symbolic-action)])
+	(if sym
+	    (handle! (symbolic-event-new (car sym) (cdr sym)))
+	    (let ([evt (wait-for-input
+			(- (+ last-idle-time idle-duration) (now)))])
+	      (when evt
+		(handle! evt)))))
 
-	(when verbose
-	  (move (stdscr) 0 0)
-	  (addstr (stdscr) (format #f "~s: ~s     " (now) evt))
-	  (refresh (stdscr)))
+      (let ([time-cur (now)])
+	(when (and running
+		   (>= time-cur (+ last-idle-time idle-duration)))
+	  (handle! (idle-event-new time-cur (- time-cur last-idle-time)))
+	  (set! last-idle-time time-cur)))
 
-	(cond
-	 ;; Certain symbolic actions are process by the main loop
-	 [(and (symbolic-event? evt) (eq? 'main-loop-break (car (event-get-data evt))))
-	  (set! running #f)]
-	 [(and (symbolic-event? evt) (eq? 'main-loop-verbose (car (event-get-data evt))))
-	  (set! verbose #t)]
-	 [(and (symbolic-event? evt) (eq? 'main-loop-quiet (car (event-get-data evt))))
-	  (set! verbose #f)]
-	 [(and (symbolic-event? evt) (eq? 'main-loop-slow (car (event-get-data evt))))
-	  (set! idle-duration 1.0)]
-	 [(and (symbolic-event? evt) (eq? 'main-loop-default (car (event-get-data evt))))
-	  (set! idle-duration (/ 1.0 IDLES_PER_SECOND))]
-	 [(and (symbolic-event? evt) (eq? 'main-loop-fast (car (event-get-data evt))))
-	  (set! idle-duration 0.0)]
-
-	 [(and (symbolic-event? evt) (eq? 'main-loop-detach (car (event-get-data evt))))
-	  (action-map-remove-action-entries-by-target! amap (cdr (event-get-data evt)))]
-
-	 [else
-	  (action-map-process-event amap evt)])
-
-	(let ([time-cur (now)])
-	  (when (>= time-cur (+ last-draw-time (/ 1.0 FRAMES_PER_SECOND)))
-	    (update-panels)
-	    (doupdate)
-	    (set! last-draw-time time-cur)))))))
+      (let ([time-cur (now)])
+	(when (>= time-cur (+ last-draw-time (/ 1.0 FRAMES_PER_SECOND)))
+	  (update-panels)
+	  (doupdate)
+	  (set! last-draw-time time-cur))))))
