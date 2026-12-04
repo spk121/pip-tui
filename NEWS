@@ -1,0 +1,61 @@
+pip-tui NEWS                                              -*- outline -*-
+
+* Version 0.2 (end of Phase 1; not an official release)
+
+** Build and platform
+
+- Builds with Guile 3.0 and guile-ncurses 3.x.  guile-ncurses must be
+  built against ncursesw (wide characters), and programs need a UTF-8
+  locale.
+- The C code is split into a core extension (colours, bidi text) and
+  optional PNG and PulseAudio extensions, so the widgets build without
+  libpng or libpulse.  `make', `make media', `make image', `make check'.
+- `uninstalled-env' runs programs against the build tree.
+- Unit tests for the modules that need no screen, run by `make check'.
+
+** Framework
+
+- An action whose callback returns #t stops a keyboard, mouse or
+  symbolic event from going further; idle and resize events still go to
+  every action.
+- Keyboard focus in the action map: action-map-add-focusable!,
+  action-map-set-focus!, action-map-focus-next! and
+  action-map-focus-prev!.  Tab and Shift-Tab move the focus.  Focus
+  changes send (focus-in . TARGET) and (focus-out . TARGET).
+- The main loop waits in getch instead of polling, sends idle events
+  100 times a second and repaints at most 60 times a second.  An idle
+  screen uses about 1% of a CPU instead of 45%.
+
+** Widgets
+
+- New module (pip-tui tui-widget): the GOOPS class <tui-widget>, the
+  base of every widget.  It holds the panel, border, padding, colours,
+  attributes and alignment, and provides widget-show!, widget-hide!,
+  widget-move!, widget-resize!, widget-place!, widget-top!,
+  widget-bottom! and getters and setters for each property.
+- #:focus-border-color draws the focused widget's border in another
+  colour.  #:layout places a widget from the screen size, when it is
+  made and whenever the terminal is resized.
+- Label, menubar, progress bar and terminal are rebuilt on the base.
+  The menubar is now a label subclass.  The label's getters and setters
+  are exported; the progress bar's 27 exported but undefined functions
+  are replaced by working ones.  The older exported names still work.
+- The terminal wraps its text and checks mouse clicks inside its border
+  and padding, and re-wraps when resized.
+- New demo: examples/tui-focus-demo.scm.
+
+** Fixes
+
+- read-png raises a Scheme error instead of crashing on a missing,
+  unreadable or too large file.
+- audio-iterate no longer freezes the program when no sound server is
+  running.
+- Assorted fixes to coords, string-lib, data-lib, bidi and the
+  examples; see PLAN.md, "Status of Phase 0".
+
+* Version 0.1 (2016)
+
+The original pre-alpha for Guile 2.0 and guile-ncurses 1.7: the event
+and action framework, the label, progress bar, terminal and menubar
+widgets, the PNG reader, the block-art image renderer and the
+PulseAudio tone generator.
