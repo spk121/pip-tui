@@ -8,8 +8,10 @@
 
 ;;; Subclasses add their own slots and define
 ;;;   (widget-draw WIDGET COORDS)    draw the contents inside COORDS
-;;;   (widget-prepare! WIDGET)       optional: compute derived state
-;;;                                  before the first render
+;;;   (widget-prepare! WIDGET)       optional: compute derived state;
+;;;                                  called before the first render and
+;;;                                  whenever a property or the size
+;;;                                  changes
 ;;;   (widget-handle-event WIDGET EVENT)
 ;;;                                  optional: react to an event; return
 ;;;                                  #t to consume it
@@ -114,7 +116,9 @@
   (is-a? x <tui-widget>))
 
 ;; Define GETTER and SETTER procedures for the slot SLOT of a widget.
-;; The setter draws the widget again.
+;; The setter recomputes derived state, since properties such as the
+;; border and padding change the space for the contents, then draws the
+;; widget again.
 (define-syntax define-widget-property
   (syntax-rules ()
     ((_ slot getter setter)
@@ -123,6 +127,7 @@
          (slot-ref w 'slot))
        (define (setter w val)
          (slot-set! w 'slot val)
+         (widget-prepare! w)
          (widget-render! w))))))
 
 ;; Creating a widget takes the keywords #:y #:x #:height and #:width
