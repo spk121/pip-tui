@@ -91,6 +91,62 @@
 (test-equal "only #t, not any true value, stops an event"
   '(a b) (reverse seen))
 
+;; Keyboard focus
+(define fseen '())
+(define (fseer result)
+  (lambda (target event state)
+    (set! fseen (cons (cons target (let ([d (event-get-data event)])
+                                     (if (pair? d) (car d) d)))
+                      fseen))
+    result))
+(define fmap (action-map-new '()))
+(for-each (lambda (t)
+            (action-map-add-action! fmap (action-new "k" #t #f (fseer #f) #f) t))
+          '(w1 w2 bar))
+(action-map-add-focusable! fmap 'w1)
+(action-map-add-focusable! fmap 'w2)
+(test-eq "first focusable gets the focus" 'w1 (action-map-get-focus fmap))
+
+(set! fseen '())
+(action-map-process-event fmap (kbd-event-new #\x))
+(test-equal "keys go to the focused target, then to non-focusable ones"
+  '((w1 . #\x) (bar . #\x)) (reverse fseen))
+
+(set! fseen '())
+(test-assert "Tab is consumed" (action-map-process-event fmap (kbd-event-new #\tab)))
+(test-eq "Tab moves the focus" 'w2 (action-map-get-focus fmap))
+(test-equal "Tab is offered to the focused target, then focus-out and focus-in go to all"
+  '((w1 . #\tab) (w1 . focus-out) (w2 . focus-out) (bar . focus-out)
+    (w1 . focus-in) (w2 . focus-in) (bar . focus-in))
+  (reverse fseen))
+
+(action-map-focus-next! fmap)
+(test-eq "focus wraps around" 'w1 (action-map-get-focus fmap))
+(action-map-focus-prev! fmap)
+(test-eq "focus-prev wraps around" 'w2 (action-map-get-focus fmap))
+
+;; A focused target that consumes Tab keeps the focus.
+(action-map-add-action! fmap (action-new "k" #t #f (fseer #t) #f) 'w2)
+(action-map-process-event fmap (kbd-event-new #\tab))
+(test-eq "consumed Tab does not move the focus" 'w2 (action-map-get-focus fmap))
+
+(action-map-set-focus! fmap 'w1)
+(test-eq "set-focus!" 'w1 (action-map-get-focus fmap))
+(test-error "set-focus! rejects a non-focusable target"
+  #t (action-map-set-focus! fmap 'bar))
+
+(action-map-remove-action-entries-by-target! fmap 'w1)
+(test-eq "removing the focused target moves the focus" 'w2
+  (action-map-get-focus fmap))
+(action-map-remove-focusable! fmap 'w2)
+(test-eq "no focusable targets, no focus" #f (action-map-get-focus fmap))
+
+(set! fseen '())
+(action-map-process-event fmap (kbd-event-new #\tab))
+;; Re-adding w2's action moved it after bar.
+(test-equal "with no focusables, Tab is an ordinary key"
+  '((bar . #\tab) (w2 . #\tab)) (reverse fseen))
+
 ;; Events
 (test-assert "kbd-event?" (kbd-event? (kbd-event-new #\a)))
 (test-assert "idle-event?" (idle-event? (idle-event-new 1.0 0.1)))
