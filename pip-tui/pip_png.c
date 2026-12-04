@@ -26,6 +26,7 @@ SCM pip_png_read(SCM sfilename) {
   /* volatile: these are modified after setjmp and read after longjmp.  */
   png_bytep * volatile row_pointers = NULL;
   volatile int height = 0;
+  volatile int out_of_memory = 0;
   int width;
 
   if (png == NULL || info == NULL)
@@ -47,6 +48,8 @@ SCM pip_png_read(SCM sfilename) {
         }
       png_destroy_read_struct (&png, &info, NULL);
       fclose (fp);
+      if (out_of_memory)
+        scm_report_out_of_memory ();
       scm_misc_error ("read-png", "~A is not a readable PNG file",
                       scm_list_1 (sfilename));
     }
@@ -88,9 +91,19 @@ SCM pip_png_read(SCM sfilename) {
 
   int image_height = png_get_image_height (png, info);
   row_pointers = (png_bytep *) calloc (image_height, sizeof (png_bytep));
+  if (row_pointers == NULL)
+    {
+      out_of_memory = 1;
+      png_error (png, "out of memory");
+    }
   for (int y = 0; y < image_height; y++)
     {
       row_pointers[y] = (png_byte *) malloc (png_get_rowbytes (png, info));
+      if (row_pointers[y] == NULL)
+        {
+          out_of_memory = 1;
+          png_error (png, "out of memory");
+        }
       height = y + 1;
     }
 
