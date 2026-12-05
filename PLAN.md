@@ -129,8 +129,10 @@ before Phase 1.
       widget base; test dithering and palettes.
 - [ ] Audio engine: replace the single chiptune stream with the design
       in "Audio design" below.
-  - [ ] Make audio optional at build time and at run time: with no
-        libpulse or no sound server, programs run silently.
+  - [x] Make audio optional at build time and at run time: with no
+        libpulse or no sound server, programs run silently.  `make`
+        builds the extension only if libpulse is installed, and
+        `(pip-tui pulseaudio)` falls back to silent stand-ins.
   - [ ] Effects loop: a low-latency stream that plays short samples
         loaded into memory, mixing ones that overlap.
   - [ ] Music loop: a high-latency stream fed by a source that is

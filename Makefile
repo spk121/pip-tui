@@ -79,7 +79,12 @@ core:
 tui:
 	$(MAKE) -C pip-tui tui
 
-# PNG and PulseAudio extensions.
+# (pip-tui pulseaudio), with sound if libpulse is installed.  Part of
+# `make`.
+audio:
+	$(MAKE) -C pip-tui audio
+
+# PNG extension, plus audio.
 media:
 	$(MAKE) -C pip-tui media
 
@@ -96,7 +101,7 @@ install: all
 TAGS:
 	$(MAKE) -C pip-tui TAGS
 
-.PHONY: all core tui media image install install-media uninstall clean check dist TAGS
+.PHONY: all core tui audio media image install install-media uninstall clean check dist TAGS
 
 # install-html:
 # install-dvi:

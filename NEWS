@@ -1,5 +1,15 @@
 pip-tui NEWS                                              -*- outline -*-
 
+* Changes since version 0.2
+
+- Audio is optional.  `make' builds (pip-tui pulseaudio) and, when
+  libpulse is installed, its extension; `make audio' builds only those.
+  Without the extension the module still loads and its procedures make
+  no sound, so programs such as tui-terminal-demo run silently.  New
+  procedure `audio-available?'; `audio-state' returns `unavailable'
+  when the extension is missing.  `make media' now means the PNG
+  extension, plus audio.
+
 * Version 0.2 (end of Phase 1; not an official release)
 
 ** Build and platform

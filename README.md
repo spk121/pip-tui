@@ -19,7 +19,8 @@ and for how the framework works.
 * guile-ncurses 3.x, built against **ncursesw** (wide characters), for
   the widgets. Not needed for `make core`.
 * libunistring and fribidi
-* libpng and libpulse, only for `make media`
+* libpulse, optional: without it, programs run without sound
+* libpng, only for `make media`
 * A terminal with 256 colours and a UTF-8 locale (for example
   `LC_ALL=C.UTF-8`)
 
@@ -45,9 +46,10 @@ option out and `configure` finds ncursesw by itself.
 ## Building
 
 ```sh
-make              # core and TUI modules (needs guile-ncurses)
+make              # core, TUI and audio modules (needs guile-ncurses)
 make core         # only the modules that don't need guile-ncurses
-make media        # PNG and PulseAudio extensions
+make audio        # audio module, with sound if libpulse is installed
+make media        # PNG extension, plus audio
 make image        # image renderer (needs tui and media)
 make check        # unit tests (needs only `make core`)
 make install      # install the core and TUI modules
@@ -74,7 +76,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `highlight-test.scm` | Highlighting part of a label |
 | `color-table.scm`, `color-names-table.scm` | The 256-colour palette and its names |
 | `png-dither-demo.scm` | A PNG drawn with block characters (needs `make media image`) |
-| `pulseaudio-demo.scm` | Typing clicks (needs `make media` and a sound server) |
+| `pulseaudio-demo.scm` | Typing clicks (silent without libpulse or a sound server) |
 
 The progress bar and label-resize demos end by themselves. The menubar,
 terminal and PulseAudio demos end when you choose something, and the

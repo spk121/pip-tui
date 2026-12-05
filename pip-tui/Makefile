@@ -74,12 +74,16 @@ CORE_C = colors.c bidi.c
 CORE_CFLAGS := $(shell $(PKG_CONFIG) fribidi --cflags)
 CORE_LIBS := $(shell $(PKG_CONFIG) fribidi --libs) -lm
 
-# Media extensions: built only by `make media`.
+# PNG extension: built only by `make media`.
 PNG_LIB = piptui-png.so
 PNG_C = pip_png.c
 PNG_CFLAGS = $(shell $(PKG_CONFIG) libpng --cflags)
 PNG_LIBS = $(shell $(PKG_CONFIG) libpng --libs)
 
+# PulseAudio extension: built by `make` and `make audio` when libpulse
+# is installed.  Without it, (pip-tui pulseaudio) still loads and its
+# procedures do nothing.
+PULSE_FOUND := $(shell $(PKG_CONFIG) --exists libpulse && echo yes)
 PULSE_LIB = piptui-pulseaudio.so
 PULSE_C = pulseaudio.c
 PULSE_CFLAGS = $(shell $(PKG_CONFIG) libpulse --cflags)
@@ -117,29 +121,38 @@ TUI_SCM = \
  tui-menubar.scm \
  pip-tui.scm
 
+# Audio, which works with or without the PulseAudio extension.
+AUDIO_SCM = pulseaudio.scm
+
 # Multimedia modules.
-MEDIA_SCM = \
- png.scm \
- pulseaudio.scm
+MEDIA_SCM = png.scm
 
 # The image renderer needs both the media and the TUI tiers.
 IMAGE_SCM = pip-image.scm
 
 CORE_GO = $(CORE_SCM:.scm=.go)
 TUI_GO = $(TUI_SCM:.scm=.go)
+AUDIO_GO = $(AUDIO_SCM:.scm=.go)
 MEDIA_GO = $(MEDIA_SCM:.scm=.go)
 IMAGE_GO = $(IMAGE_SCM:.scm=.go)
 
 ################################################################
 # TARGETS
 
-all: core tui
+all: core tui audio
 
 core: $(CORE_LIB) $(CORE_GO)
 
 tui: core $(TUI_GO)
 
-media: core $(PNG_LIB) $(PULSE_LIB) $(MEDIA_GO)
+ifeq ($(PULSE_FOUND),yes)
+audio: core $(PULSE_LIB) $(AUDIO_GO)
+else
+audio: core $(AUDIO_GO)
+	@echo "libpulse not found: building (pip-tui pulseaudio) without sound"
+endif
+
+media: core audio $(PNG_LIB) $(MEDIA_GO)
 
 image: tui media $(IMAGE_GO)
 
@@ -195,14 +208,17 @@ check: core
 	$(SCM_ENV) $(GUILE) ../tests/run-tests.scm
 
 install: installdirs all
-	$(INSTALL_DATA) $(CORE_SCM) $(TUI_SCM) $(DESTDIR)$(pkgguilesitedir)
-	$(INSTALL_DATA) $(CORE_GO) $(TUI_GO) $(DESTDIR)$(pkgguileobjectdir)
+	$(INSTALL_DATA) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(DESTDIR)$(pkgguilesitedir)
+	$(INSTALL_DATA) $(CORE_GO) $(TUI_GO) $(AUDIO_GO) $(DESTDIR)$(pkgguileobjectdir)
 	$(INSTALL_DATA) $(CORE_LIB) $(DESTDIR)$(guileextensiondir)
+ifeq ($(PULSE_FOUND),yes)
+	$(INSTALL_DATA) $(PULSE_LIB) $(DESTDIR)$(guileextensiondir)
+endif
 
 install-media: installdirs media image
 	$(INSTALL_DATA) $(MEDIA_SCM) $(IMAGE_SCM) $(DESTDIR)$(pkgguilesitedir)
 	$(INSTALL_DATA) $(MEDIA_GO) $(IMAGE_GO) $(DESTDIR)$(pkgguileobjectdir)
-	$(INSTALL_DATA) $(PNG_LIB) $(PULSE_LIB) $(DESTDIR)$(guileextensiondir)
+	$(INSTALL_DATA) $(PNG_LIB) $(DESTDIR)$(guileextensiondir)
 
 uninstall:
 	-rm -f $(DESTDIR)$(pkgguilesitedir)/*.scm
@@ -216,7 +232,7 @@ uninstall:
 clean:
 	-rm -f *.so *.o *.go
 
-TAGS: $(CORE_C) $(PNG_C) $(PULSE_C) $(CORE_SCM) $(TUI_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
+TAGS: $(CORE_C) $(PNG_C) $(PULSE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
 	etags -o $@ $^
 
 installdirs:
@@ -224,4 +240,4 @@ installdirs:
 	  test -z "$$dir" || $(MKDIR) -p "$$dir"; \
 	done
 
-.PHONY: all core tui media image check install install-media uninstall clean installdirs
+.PHONY: all core tui audio media image check install install-media uninstall clean installdirs
