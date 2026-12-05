@@ -127,18 +127,96 @@ before Phase 1.
 
 - [ ] Image widget: wrap `pip-image` and the PNG loader on the shared
       widget base; test dithering and palettes.
-- [ ] Sound effects: make audio optional, verify under PipeWire's
-      PulseAudio compatibility, wire up the sounds described in
-      `TODO.org` (terminal clicks, drive-grind startup, button hover
-      and click).
-- [ ] Streaming audio: run an external player (`mpv` or `ogg123`) as a
-      child process and control it, rather than reviving
-      guile-gstreamer.
+- [ ] Audio engine: replace the single chiptune stream with the design
+      in "Audio design" below.
+  - [ ] Make audio optional at build time and at run time: with no
+        libpulse or no sound server, programs run silently.
+  - [ ] Effects loop: a low-latency stream that plays short samples
+        loaded into memory, mixing ones that overlap.
+  - [ ] Music loop: a high-latency stream fed by a source that is
+        either a sound file decoded by libsndfile or the chiptune
+        generator.
+  - [ ] Verify under PipeWire's PulseAudio server as well as under
+        PulseAudio.
+- [ ] Sound effects: wire up the sounds described in `TODO.org`
+      (terminal key clicks, the drive-grind startup, button hover and
+      click, Pip-Boy clicks).
+- [ ] Radio: play a list of sound files as an in-game radio station,
+      then stream online stations (see the open question below).
+
+## Audio design
+
+The Pip-Boy needs short clicks that follow the user's input, and
+longer audio such as songs on its radio.  In-game terminals need key
+clicks and fake hard-drive noise.  pip-tui gets both from two
+PulseAudio playback streams, which the sound server mixes.
+
+Why PulseAudio: the PulseAudio client library, libpulse, is the one
+audio API that works on both kinds of Linux desktop in use today.  Most
+distributions now run PipeWire, which includes a PulseAudio server
+(`pipewire-pulse`), so a libpulse program runs there unchanged.
+GStreamer and FFmpeg decode media files and pass the sound on to the
+sound server themselves; they are not another way to reach the
+speakers.  Writing to ALSA directly fights the sound server for the
+device.
+
+The current code (`pulseaudio.c`, `pulseaudio.scm`) has one stream, at
+44.1 kHz with a five-second buffer, fed by a chiptune generator: tones
+and noise with attack, decay, sustain and release envelopes, enqueued
+on numbered channels.  That generator is kept and becomes one of the
+music loop's sources.
+
+### Effects loop: low latency
+
+- Short sounds: key clicks, mouse clicks, hard-drive seeks and grinds,
+  Pip-Boy dial clicks.
+- The samples are loaded into memory as raw PCM when the program
+  starts (with libsndfile, from WAV or FLAC files), so playing one
+  never touches the disk or a decoder.
+- A target buffer of about 20 to 30 ms (`pa_buffer_attr.tlength`), so a
+  click lands with the keypress.
+- A request from Scheme, such as `(play-effect 'key-click)`, adds the
+  sample to a list of active sounds.  The write callback sums the
+  active sounds, clips the result to 16 bits, and drops each sound when
+  it ends.  Long sounds like a drive grind can loop until stopped.
+
+### Music loop: high latency
+
+- Long sounds: songs, radio stations, chiptune music.
+- A target buffer of a few hundred milliseconds, so a slow screen
+  redraw or a busy main loop does not make the sound skip.
+- The stream plays one source at a time; changing the source cuts or
+  fades from one to the next.  Sources:
+  - a sound file, decoded by libsndfile as the stream asks for data
+    (`sf_readf_short`).  libsndfile reads WAV, FLAC, Ogg Vorbis and
+    Opus, and MP3 from version 1.1.0;
+  - the chiptune generator, the current tone and noise code;
+  - a playlist: a list of files played in turn, which is enough for an
+    in-game radio station of local songs.
+
+### Main loop
+
+Both streams use the non-blocking PulseAudio main loop that the idle
+handler already iterates (`audio-iterate`), so audio adds no threads.
+The effects loop has the tightest deadline, so the main loop's idle
+rate (100 per second) must stay high enough to refill a 20 to 30 ms
+buffer.  If it cannot, the fallback is `pa_threaded_mainloop` for the
+audio alone.
+
+### Open questions
+
+- Online radio: libsndfile can decode from a callback
+  (`sf_open_virtual`) rather than a file, so an Icecast Ogg stream
+  might be read over HTTP and fed to it.  The alternative is the
+  earlier plan of running `mpv` or `ogg123` as a child process.
+- Sample files: the clicks and drive noises have to be recorded or
+  synthesized, and their licence must allow them in the distribution.
+  The chiptune generator might synthesize some of them.
 
 ## Phase 5: Applications
 
 - [ ] Retro-futurist blog engine (needs Form, Text Entry, database).
-- [ ] Streaming music player (needs streaming audio).
+- [ ] Radio and music player (needs the music loop).
 - [ ] Security camera control (needs Image).
 
 ## Status of Phase 0

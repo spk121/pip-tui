@@ -106,12 +106,14 @@
 
 * Libraries
 ** Audio
-   Some widgets make noise.  Two paths to noises: guile-gstreamer,
-   or custom wrap Alsa, pulseaudio.
+   Some widgets make noise.  Decided: libpulse, with a low-latency
+   effects stream and a high-latency music stream fed by libsndfile or
+   the chiptune generator.  See "Audio design" in PLAN.md.
 ** Audio streaming
-   The radio widget plays online radio stations.  guile-gstreamer is
-   probably the way to receive that data in the widget.  IceCast2 is
-   probably the way to send that data, for testing.
+   The radio widget plays online radio stations, through the music
+   stream.  Open question: feed an Icecast stream to libsndfile, or
+   run mpv as a child process.  IceCast2 is probably the way to send
+   that data, for testing.
 ** GPS Position
    One widget shows the name of the region.  Can't do that without
    a position database, but, we could show the GPS position.
