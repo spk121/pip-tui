@@ -4,6 +4,7 @@
   #:use-module (pip-tui action)
   #:use-module (pip-tui event)
   #:export (%audio-buffers
+            audio-available?
             audio-iterate
             audio-state
             audio-finalize
@@ -16,8 +17,55 @@
             noise
             simple-noise
             Beep
-	    pulseaudio-set-write-cb!
-	    pulseaudio-idle-handler))
+            pulseaudio-set-write-cb!
+            pulseaudio-idle-handler))
+
+;;; The procedures with names starting with % come from the C
+;;; extension piptui-pulseaudio, which needs libpulse.  If the extension
+;;; cannot be loaded, because it was not built or libpulse is missing,
+;;; this module defines stand-ins that make no sound, so that programs
+;;; still run, silently.  (audio-available?) says which happened.
+
+(define %audio-loaded?
+  (catch #t
+    (lambda ()
+      (load-extension "piptui-pulseaudio" "pip_pulseaudio_init")
+      #t)
+    (lambda args
+      #f)))
+
+(define (audio-available?)
+  "Return #t if the PulseAudio extension is loaded, or #f if audio is
+disabled and the audio procedures do nothing.  The extension can be
+loaded while there is no sound server; see (audio-state)."
+  %audio-loaded?)
+
+(define (define-stub! name value)
+  (module-define! (current-module) name value))
+
+(unless %audio-loaded?
+  (let ([finalized #f]
+        [update-time (lambda ()
+                       (let ([t (gettimeofday)])
+                         (+ (car t) (/ (cdr t) 1e6))))])
+    (define-stub! '%audio-buffers
+      (list->vector (map (lambda (i) (make-bytevector 0)) (iota 16))))
+    (define-stub! '%audio-write-cb #f)
+    (define-stub! '%audio-sample-rate 44100)
+    (define-stub! '%audio-iterate (lambda () *unspecified*))
+    (define-stub! '%audio-state (lambda () 'unavailable))
+    (define-stub! '%audio-finalize (lambda () (set! finalized #t)))
+    (define-stub! '%audio-is-finalized? (lambda () finalized))
+    (define-stub! '%audio-samples-written (lambda () 0))
+    (define-stub! '%tone (lambda (channel time parameters) *unspecified*))
+    (define-stub! '%simple-tone (lambda (channel time parameters) *unspecified*))
+    (define-stub! '%noise (lambda (channel time parameters) *unspecified*))
+    (define-stub! '%simple-noise (lambda (channel time parameters) *unspecified*))
+    (define-stub! '%beep (lambda () *unspecified*))
+    (define-stub! 'audio-update-time update-time)
+    (define-stub! 'audio-time->index
+      (lambda (time)
+        (inexact->exact (truncate (* (- time (update-time)) 44100)))))))
 
 (define (audio-iterate)
   "This must be called at regular intervals in the main
@@ -27,7 +75,8 @@ loop so that the audio is processed."
 (define (audio-state)
   "This returns a symbol that described the current state
 of the pulseaudio interface.  One of 'unconnected, 'connecting,
-'authorizing, 'setting-name, 'failed, 'terminated', or 'ready"
+'authorizing, 'setting-name, 'failed, 'terminated', or 'ready, or
+'unavailable if the PulseAudio extension could not be loaded."
   (%audio-state))
 
 (define (audio-finalize)
@@ -103,6 +152,4 @@ samples actually play."
 (define (pulseaudio-idle-handler)
   (action-new "audio-idle" #t '() audio-idle-action-activate #f))
 
-
-(load-extension "piptui-pulseaudio" "pip_pulseaudio_init")
 
