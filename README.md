@@ -1,7 +1,7 @@
 # pip-tui
 
 This project is pre-alpha: the API will change and it is not ready for
-use in other programs. Version 0.2 marks the end of Phase 1 of
+use in other programs. Version 0.1.0 marks the end of Phase 1 of
 [PLAN.md](PLAN.md); see [NEWS](NEWS) for what changed.
 
 This project is some widgets for a text user interface inspired by the

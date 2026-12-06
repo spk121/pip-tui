@@ -4,10 +4,10 @@ SHELL=/bin/sh
 export PACKAGE = pip-tui
 export PACKAGE_BUGREPORT = mike@lonelycactus.com
 export PACKAGE_NAME = pip-tui
-export PACKAGE_STRING = pip-tui 0.2
+export PACKAGE_STRING = pip-tui 0.1.0
 export PACKAGE_TARNAME = pip-tui
 export PACKAGE_URL = http://www.lonelycactus.com/software/piptui/
-export PACKAGE_VERSION = 0.2
+export PACKAGE_VERSION = 0.1.0
 
 ################################################################
 # EXECUTABLES

@@ -1,6 +1,6 @@
 pip-tui NEWS                                              -*- outline -*-
 
-* Changes since version 0.2
+* Version 0.1.1
 
 - Audio is optional.  `make' builds (pip-tui pulseaudio) and, when
   libpulse is installed, its extension; `make audio' builds only those.
@@ -10,7 +10,7 @@ pip-tui NEWS                                              -*- outline -*-
   when the extension is missing.  `make media' now means the PNG
   extension, plus audio.
 
-* Version 0.2 (end of Phase 1; not an official release)
+* Version 0.1.0 (end of Phase 1; not an official release)
 
 ** Build and platform
 
