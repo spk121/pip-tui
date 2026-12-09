@@ -1,6 +1,6 @@
 pip-tui NEWS                                              -*- outline -*-
 
-* Version 0.1.2
+* Version 0.1.2 (end of Phase 3; not an official release)
 
 - tui-list-menu-update-entries! replaces a list menu's entries as new
   contents of the same list: the cursor stays on its entry, matched by

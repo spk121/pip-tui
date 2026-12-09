@@ -169,6 +169,33 @@ Phase 2 is complete; it ends at version 0.1.1.
       columns and syncs it when the database changes;
       `examples/sqlite-menu-demo.scm`.  Needs the fixed guile-sqlite3.
 
+### Status of Phase 3
+
+Phase 3 is complete; it ends at version 0.1.2.
+
+- `(pip-tui gpsd)` is a core module in plain Scheme, with a small JSON
+  reader of its own: guile-json would add a dependency for no gain on
+  gpsd's one-object lines.  Each call connects, asks and closes, so a
+  program can call it from an idle handler.  It was tried against
+  gpsd 3.25 fed by gpsfake, both with gpsd already reading the
+  receiver (`-n`) and waking it.  Turning a position into a place
+  name, as TODO.org hoped, is not done.
+- `(pip-tui sqlite-menu)` is built only when guile-sqlite3 is
+  installed, as audio is built only with libpulse.  It is not a new
+  widget: it fills the existing list, description and info menus, and
+  `tui-list-menu-update-entries!` was added to the list menu so that
+  a sync keeps the cursor and scrolling.  Changes are noticed through
+  SQLite's `data_version` and `total_changes()`, which cost two small
+  queries a check.
+- guile-sqlite3 is largely unmaintained.  The work found and fixed a
+  dozen bugs in it, in github.com/spk121/guile-sqlite3, to be sent
+  upstream; pip-tui needs that version.  Among them: a trace callback
+  could be garbage collected while in use, SQL ending in whitespace or
+  a comment over-read, `sqlite-exec` did not pass UTF-8, and binding
+  ignored errors.
+- Neither module is re-exported by `(pip-tui pip-tui)`; import them
+  by name.  `make check` runs 21 test files.
+
 ## Phase 4: Multimedia (last)
 
 - [ ] Image widget: wrap `pip-image` and the PNG loader on the shared
