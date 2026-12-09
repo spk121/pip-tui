@@ -11,6 +11,7 @@
 	    pip-green-level-from-brightness
 
 	    color-indices-get-color-pair-index
+	    color-pairs-reset!
 	    pip-green-levels-get-color-pair-index
 	    palette-match
 	    ))
@@ -415,6 +416,12 @@ the color pair index associated with this pair."
 	  (init-pair! *next-avail-color-pair* fg-color-index bg-color-index)
 	  (set! *next-avail-color-pair* (1+ *next-avail-color-pair*))
 	  (1- *next-avail-color-pair*)))))
+
+(define (color-pairs-reset!)
+  "Forget the colour pairs made so far.  Colour pairs belong to an
+ncurses screen, so call this after making a new screen with newterm."
+  (set! *color-pair-alist* '())
+  (set! *next-avail-color-pair* 1))
 
 (define (pip-green-levels-get-color-pair-index fg bg)
   "Given foreground and background pip green levels, it returns

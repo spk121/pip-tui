@@ -4,10 +4,10 @@ SHELL=/bin/sh
 export PACKAGE = pip-tui
 export PACKAGE_BUGREPORT = mike@lonelycactus.com
 export PACKAGE_NAME = pip-tui
-export PACKAGE_STRING = pip-tui 0.2
+export PACKAGE_STRING = pip-tui 0.1.0
 export PACKAGE_TARNAME = pip-tui
 export PACKAGE_URL = http://www.lonelycactus.com/software/piptui/
-export PACKAGE_VERSION = 0.2
+export PACKAGE_VERSION = 0.1.0
 
 ################################################################
 # EXECUTABLES
@@ -74,12 +74,16 @@ CORE_C = colors.c bidi.c
 CORE_CFLAGS := $(shell $(PKG_CONFIG) fribidi --cflags)
 CORE_LIBS := $(shell $(PKG_CONFIG) fribidi --libs) -lm
 
-# Media extensions: built only by `make media`.
+# PNG extension: built only by `make media`.
 PNG_LIB = piptui-png.so
 PNG_C = pip_png.c
 PNG_CFLAGS = $(shell $(PKG_CONFIG) libpng --cflags)
 PNG_LIBS = $(shell $(PKG_CONFIG) libpng --libs)
 
+# PulseAudio extension: built by `make` and `make audio` when libpulse
+# is installed.  Without it, (pip-tui pulseaudio) still loads and its
+# procedures do nothing.
+PULSE_FOUND := $(shell $(PKG_CONFIG) --exists libpulse && echo yes)
 PULSE_LIB = piptui-pulseaudio.so
 PULSE_C = pulseaudio.c
 PULSE_CFLAGS = $(shell $(PKG_CONFIG) libpulse --cflags)
@@ -104,7 +108,6 @@ CORE_SCM = \
  pip-color-names.scm
 
 # Modules that need guile-ncurses.
-# list-menu.scm is excluded until it is finished (PLAN.md, Phase 2).
 TUI_SCM = \
  border.scm \
  pip-colors.scm \
@@ -115,31 +118,41 @@ TUI_SCM = \
  tui-progress-bar.scm \
  tui-terminal.scm \
  tui-menubar.scm \
+ tui-list-menu.scm \
  pip-tui.scm
 
+# Audio, which works with or without the PulseAudio extension.
+AUDIO_SCM = pulseaudio.scm
+
 # Multimedia modules.
-MEDIA_SCM = \
- png.scm \
- pulseaudio.scm
+MEDIA_SCM = png.scm
 
 # The image renderer needs both the media and the TUI tiers.
 IMAGE_SCM = pip-image.scm
 
 CORE_GO = $(CORE_SCM:.scm=.go)
 TUI_GO = $(TUI_SCM:.scm=.go)
+AUDIO_GO = $(AUDIO_SCM:.scm=.go)
 MEDIA_GO = $(MEDIA_SCM:.scm=.go)
 IMAGE_GO = $(IMAGE_SCM:.scm=.go)
 
 ################################################################
 # TARGETS
 
-all: core tui
+all: core tui audio
 
 core: $(CORE_LIB) $(CORE_GO)
 
 tui: core $(TUI_GO)
 
-media: core $(PNG_LIB) $(PULSE_LIB) $(MEDIA_GO)
+ifeq ($(PULSE_FOUND),yes)
+audio: core $(PULSE_LIB) $(AUDIO_GO)
+else
+audio: core $(AUDIO_GO)
+	@echo "libpulse not found: building (pip-tui pulseaudio) without sound"
+endif
+
+media: core audio $(PNG_LIB) $(MEDIA_GO)
 
 image: tui media $(IMAGE_GO)
 
@@ -186,23 +199,30 @@ tui-label.go: render-lib.go tui-widget.go
 tui-progress-bar.go: string-lib.go pip-color-names.go coords.go render-lib.go tui-widget.go
 tui-terminal.go: typecheck.go time.go data-lib.go string-lib.go hotspot.go coords.go event.go action.go pip-color-names.go render-lib.go tui-action.go tui-widget.go
 tui-menubar.go: data-lib.go event.go tui-action.go tui-widget.go tui-label.go
-pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go
+tui-list-menu.go: data-lib.go string-lib.go coords.go event.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go
+pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go tui-list-menu.go
 png.go:
 pulseaudio.go: action.go event.go
 pip-image.go: pip-colors.go
 
-check: core
+check: all
 	$(SCM_ENV) $(GUILE) ../tests/run-tests.scm
 
+check-core: core
+	$(SCM_ENV) $(GUILE) ../tests/run-tests.scm --core
+
 install: installdirs all
-	$(INSTALL_DATA) $(CORE_SCM) $(TUI_SCM) $(DESTDIR)$(pkgguilesitedir)
-	$(INSTALL_DATA) $(CORE_GO) $(TUI_GO) $(DESTDIR)$(pkgguileobjectdir)
+	$(INSTALL_DATA) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(DESTDIR)$(pkgguilesitedir)
+	$(INSTALL_DATA) $(CORE_GO) $(TUI_GO) $(AUDIO_GO) $(DESTDIR)$(pkgguileobjectdir)
 	$(INSTALL_DATA) $(CORE_LIB) $(DESTDIR)$(guileextensiondir)
+ifeq ($(PULSE_FOUND),yes)
+	$(INSTALL_DATA) $(PULSE_LIB) $(DESTDIR)$(guileextensiondir)
+endif
 
 install-media: installdirs media image
 	$(INSTALL_DATA) $(MEDIA_SCM) $(IMAGE_SCM) $(DESTDIR)$(pkgguilesitedir)
 	$(INSTALL_DATA) $(MEDIA_GO) $(IMAGE_GO) $(DESTDIR)$(pkgguileobjectdir)
-	$(INSTALL_DATA) $(PNG_LIB) $(PULSE_LIB) $(DESTDIR)$(guileextensiondir)
+	$(INSTALL_DATA) $(PNG_LIB) $(DESTDIR)$(guileextensiondir)
 
 uninstall:
 	-rm -f $(DESTDIR)$(pkgguilesitedir)/*.scm
@@ -216,7 +236,7 @@ uninstall:
 clean:
 	-rm -f *.so *.o *.go
 
-TAGS: $(CORE_C) $(PNG_C) $(PULSE_C) $(CORE_SCM) $(TUI_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
+TAGS: $(CORE_C) $(PNG_C) $(PULSE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
 	etags -o $@ $^
 
 installdirs:
@@ -224,4 +244,4 @@ installdirs:
 	  test -z "$$dir" || $(MKDIR) -p "$$dir"; \
 	done
 
-.PHONY: all core tui media image check install install-media uninstall clean installdirs
+.PHONY: all core tui audio media image check check-core install install-media uninstall clean installdirs

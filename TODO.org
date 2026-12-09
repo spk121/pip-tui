@@ -51,21 +51,25 @@
 
    This isn't supposed to return anything, but, instead switch
    contexts.
-** TODO ncurses menu - simple list
+** DONE ncurses menu - simple list
+   Implemented as tui-list-menu.
    Param: a list
 
    Given a list, it uses the menu driver to help select
    an element of the list.
 
    Returns the selected item.
-** TODO ncurses menu - key value list
+** DONE ncurses menu - key value list
+   Implemented as tui-description-menu.
    Param: an alist
 
    Like the LIST, but, with two columns, a key and
    a description.
 
    Returns selected item.
-** TODO ncurses menu with explanation
+** DONE ncurses menu with explanation
+   Implemented as tui-info-menu, which wraps each value under its key
+   rather than showing the current one beside the list.
    Param: an alist
 
    Like the LIST, but, On the left side, the keys of the line, one per
@@ -106,12 +110,14 @@
 
 * Libraries
 ** Audio
-   Some widgets make noise.  Two paths to noises: guile-gstreamer,
-   or custom wrap Alsa, pulseaudio.
+   Some widgets make noise.  Decided: libpulse, with a low-latency
+   effects stream and a high-latency music stream fed by libsndfile or
+   the chiptune generator.  See "Audio design" in PLAN.md.
 ** Audio streaming
-   The radio widget plays online radio stations.  guile-gstreamer is
-   probably the way to receive that data in the widget.  IceCast2 is
-   probably the way to send that data, for testing.
+   The radio widget plays online radio stations, through the music
+   stream.  Open question: feed an Icecast stream to libsndfile, or
+   run mpv as a child process.  IceCast2 is probably the way to send
+   that data, for testing.
 ** GPS Position
    One widget shows the name of the region.  Can't do that without
    a position database, but, we could show the GPS position.

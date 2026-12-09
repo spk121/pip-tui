@@ -5,9 +5,9 @@
 ;;;
 ;;;   (use-modules (pip-tui pip-tui))
 ;;;
-;;; Multimedia modules ((pip-tui png), (pip-tui pip-image),
-;;; (pip-tui pulseaudio)) are built separately by `make media' and
-;;; are not re-exported here.
+;;; The audio module (pip-tui pulseaudio) and the multimedia modules
+;;; ((pip-tui png), (pip-tui pip-image)), built by `make media', are not
+;;; re-exported here.
 
 (define-module (pip-tui pip-tui))
 
@@ -24,7 +24,8 @@
     (pip-tui tui-label)
     (pip-tui tui-progress-bar)
     (pip-tui tui-terminal)
-    (pip-tui tui-menubar)))
+    (pip-tui tui-menubar)
+    (pip-tui tui-list-menu)))
 
 ;; Make every binding exported by the modules above part of this
 ;; module's public interface.

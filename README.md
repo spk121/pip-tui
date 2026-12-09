@@ -1,7 +1,7 @@
 # pip-tui
 
 This project is pre-alpha: the API will change and it is not ready for
-use in other programs. Version 0.2 marks the end of Phase 1 of
+use in other programs. Version 0.1.0 marks the end of Phase 1 of
 [PLAN.md](PLAN.md); see [NEWS](NEWS) for what changed.
 
 This project is some widgets for a text user interface inspired by the
@@ -19,7 +19,8 @@ and for how the framework works.
 * guile-ncurses 3.x, built against **ncursesw** (wide characters), for
   the widgets. Not needed for `make core`.
 * libunistring and fribidi
-* libpng and libpulse, only for `make media`
+* libpulse, optional: without it, programs run without sound
+* libpng, only for `make media`
 * A terminal with 256 colours and a UTF-8 locale (for example
   `LC_ALL=C.UTF-8`)
 
@@ -45,11 +46,13 @@ option out and `configure` finds ncursesw by itself.
 ## Building
 
 ```sh
-make              # core and TUI modules (needs guile-ncurses)
+make              # core, TUI and audio modules (needs guile-ncurses)
 make core         # only the modules that don't need guile-ncurses
-make media        # PNG and PulseAudio extensions
+make audio        # audio module, with sound if libpulse is installed
+make media        # PNG extension, plus audio
 make image        # image renderer (needs tui and media)
-make check        # unit tests (needs only `make core`)
+make check        # unit tests
+make check-core   # only the tests that don't need guile-ncurses
 make install      # install the core and TUI modules
 make dist         # make pip-tui-VERSION.tgz
 ```
@@ -68,17 +71,19 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `tui-focus-demo.scm` | Two terminals and a menubar: Tab / Shift-Tab focus, resizing |
 | `tui-label-demo.scm` | Labels and a progress bar |
 | `tui-progress-bar-demo.scm` | Animated progress bars |
+| `tui-list-menu-demo.scm` | Two list menus, one alphabetical, with disabled entries, scrolling, focus and mouse; add, remove, disable and enable entries |
+| `tui-info-menu-demo.scm` | A description menu and an info menu, with word-wrapped entries of different heights |
 | `tui-menubar-demo.scm` | Menubar hotkeys (`x`, `y`, `z`, `f`, `b`) |
 | `tui-terminal-demo.scm` | Text revealed one character at a time, then links to choose with ↑ / ↓ / Enter |
 | `tui-label-resize.scm` | Labels being resized |
 | `highlight-test.scm` | Highlighting part of a label |
 | `color-table.scm`, `color-names-table.scm` | The 256-colour palette and its names |
 | `png-dither-demo.scm` | A PNG drawn with block characters (needs `make media image`) |
-| `pulseaudio-demo.scm` | Typing clicks (needs `make media` and a sound server) |
+| `pulseaudio-demo.scm` | Typing clicks (silent without libpulse or a sound server) |
 
 The progress bar and label-resize demos end by themselves. The menubar,
 terminal and PulseAudio demos end when you choose something, and the
-focus demo on `q`. The others end on a keypress (the colour table on
+focus, list menu and info menu demos on `q`. The others end on a keypress (the colour table on
 the second).
 
 ## Using the widgets
@@ -151,17 +156,14 @@ both.
       with one or two buttons.
 - [x] Menu Bar: (alist key string) a small menu, arranged horizontally
       in one line, that associates keys with actions
-- [ ] List Menu: (list) a scrolling list of elements, where one can be
+- [x] List Menu: (list) a scrolling list of elements, where one can be
       selected.
-- [ ] Alphabetized List Menu: (list) a scrolling list of elements,
+- [x] Alphabetized List Menu: (list) a scrolling list of elements,
       where one can be selected.
-- [ ] Description Menu: (alist) a scrolling list of elements and short
-      descriptions.  The short descriptions are on the same line as
-      the elements.
-- [ ] Info Menu: (alist) a scrolling list of elements with long
-      descriptions.  The long description of the currently selected
-      element is displayed as wrapped multi-line text to the right of
-      the list of elements.
+- [x] Description Menu: (alist) a scrolling two-column list of keys
+      and one-line values.
+- [x] Info Menu: (alist) a scrolling two-column list of keys and long
+      values, word-wrapped, so that entries may take several lines.
 - [ ] Image: (u32 array) an Unicode-art rendering of an RGB32 array
 - [ ] Form: (?) a form with fillable fields
 - [ ] Text Entry: (?) a multi-line text entry widget

@@ -26,6 +26,12 @@
 ;; while nothing happens.  The screen is repainted at most
 ;; FRAMES_PER_SECOND times a second.
 
+;; Symbolic actions that the main loop handles itself:
+;;   main-loop-break           stop the loop
+;;   (focus-request . WIDGET)  give WIDGET the keyboard focus, if it is
+;;                             focusable; widgets send this when clicked
+;;   (main-loop-detach . T)    remove the actions of target T
+
 ;; PulseAudio asks for 100 ms of latency, so 100 idle events a second
 ;; keep its buffers well fed.
 (define IDLES_PER_SECOND 100)
@@ -89,6 +95,13 @@ a 'main-loop-break signal to the queue."
 
        [(and (symbolic-event? evt) (eq? 'main-loop-detach (car (event-get-data evt))))
 	(action-map-remove-action-entries-by-target! amap (cdr (event-get-data evt)))]
+
+       ;; A widget that was clicked asks for the keyboard focus.  It
+       ;; gets it only if it is focusable.
+       [(and (symbolic-event? evt) (eq? 'focus-request (car (event-get-data evt))))
+	(let ([target (cdr (event-get-data evt))])
+	  (when (action-map-focusable? amap target)
+	    (action-map-set-focus! amap target)))]
 
        [else
 	(action-map-process-event amap evt)]))

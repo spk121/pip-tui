@@ -1,6 +1,31 @@
 pip-tui NEWS                                              -*- outline -*-
 
-* Version 0.2 (end of Phase 1; not an official release)
+* Version 0.1.1
+
+- New widget: tui-list-menu, a scrolling list of one-line entries.
+  Entries can be disabled, added, removed, enabled and disabled; the
+  list scrolls up and down and, for wide entries, sideways.  It works
+  with the keyboard focus and the mouse.  See
+  examples/tui-list-menu-demo.scm.
+- List menus can keep their entries in alphabetical order, by the
+  current locale, a named locale or Unicode code points:
+  #:alphabetical? and #:collation, or tui-alphabetical-list-menu-new.
+- New widgets: description menus, two-column list menus of keys and
+  one-line values, and info menus, whose long values word-wrap so that
+  entries take several lines.  tui-description-menu-new and
+  tui-info-menu-new.  See examples/tui-info-menu-demo.scm.
+- A widget that is clicked can ask for the keyboard focus with the
+  symbolic action (focus-request . WIDGET).
+
+- Audio is optional.  `make' builds (pip-tui pulseaudio) and, when
+  libpulse is installed, its extension; `make audio' builds only those.
+  Without the extension the module still loads and its procedures make
+  no sound, so programs such as tui-terminal-demo run silently.  New
+  procedure `audio-available?'; `audio-state' returns `unavailable'
+  when the extension is missing.  `make media' now means the PNG
+  extension, plus audio.
+
+* Version 0.1.0 (end of Phase 1; not an official release)
 
 ** Build and platform
 
