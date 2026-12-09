@@ -79,8 +79,8 @@ core:
 tui:
 	$(MAKE) -C pip-tui tui
 
-# (pip-tui pulseaudio), with sound if libpulse is installed.  Part of
-# `make`.
+# (pip-tui audio), (pip-tui chiptune) and (pip-tui radio), with sound if
+# libsndfile, libsamplerate and libpulse are installed.  Part of `make`.
 audio:
 	$(MAKE) -C pip-tui audio
 

@@ -80,9 +80,7 @@ PNG_C = pip_png.c
 PNG_CFLAGS = $(shell $(PKG_CONFIG) libpng --cflags)
 PNG_LIBS = $(shell $(PKG_CONFIG) libpng --libs)
 
-# PulseAudio extension: built by `make` and `make audio` when libpulse
-# is installed.  Without it, (pip-tui pulseaudio) still loads and its
-# procedures do nothing.
+# libpulse: with it, the audio engine plays through the sound server.
 PULSE_FOUND := $(shell $(PKG_CONFIG) --exists libpulse && echo yes)
 
 # guile-sqlite3 is a Scheme module, so it is found by loading it.
@@ -99,11 +97,6 @@ ENGINE_PKGS = sndfile samplerate $(if $(filter yes,$(PULSE_FOUND)),libpulse)
 ENGINE_CFLAGS = $(shell $(PKG_CONFIG) $(ENGINE_PKGS) --cflags) \
  $(if $(filter yes,$(PULSE_FOUND)),-DHAVE_PULSE)
 ENGINE_LIBS = $(shell $(PKG_CONFIG) $(ENGINE_PKGS) --libs) -lpthread -lm
-
-PULSE_LIB = piptui-pulseaudio.so
-PULSE_C = pulseaudio.c
-PULSE_CFLAGS = $(shell $(PKG_CONFIG) libpulse --cflags)
-PULSE_LIBS = $(shell $(PKG_CONFIG) libpulse --libs) -lm
 
 ################################################################
 # SCHEME MODULES
@@ -145,7 +138,7 @@ TUI_SCM = \
  pip-tui.scm
 
 # Audio, which works with or without the PulseAudio extension.
-AUDIO_SCM = pulseaudio.scm audio.scm chiptune.scm radio.scm
+AUDIO_SCM = audio.scm chiptune.scm radio.scm
 
 # Database queries in menus, built only if guile-sqlite3 is installed.
 SQLITE_SCM = sqlite-menu.scm
@@ -173,19 +166,15 @@ core: $(CORE_LIB) $(CORE_GO)
 tui: core $(TUI_GO)
 
 AUDIO_LIBS =
-ifeq ($(PULSE_FOUND),yes)
-AUDIO_LIBS += $(PULSE_LIB)
-endif
 ifeq ($(ENGINE_FOUND),yes)
 AUDIO_LIBS += $(ENGINE_LIB)
 endif
 
 audio: core $(AUDIO_LIBS) $(AUDIO_GO)
-ifneq ($(PULSE_FOUND),yes)
-	@echo "libpulse not found: building (pip-tui pulseaudio) without sound"
-endif
 ifneq ($(ENGINE_FOUND),yes)
 	@echo "libsndfile or libsamplerate not found: building (pip-tui audio) without sound"
+else ifneq ($(PULSE_FOUND),yes)
+	@echo "libpulse not found: building (pip-tui audio) without the sound server"
 endif
 
 ifeq ($(SQLITE_FOUND),yes)
@@ -205,9 +194,6 @@ $(CORE_LIB): $(CORE_C:.c=.o)
 $(PNG_LIB): $(PNG_C:.c=.o)
 	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(PNG_LIBS) -o $@
 
-$(PULSE_LIB): $(PULSE_C:.c=.o)
-	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(PULSE_LIBS) -o $@
-
 $(ENGINE_LIB): $(ENGINE_C:.c=.o)
 	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(ENGINE_LIBS) -o $@
 
@@ -219,9 +205,6 @@ colors.o: colors.c colors.h
 
 pip_png.o: pip_png.c pip_png.h visibility.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PNG_CFLAGS) -c $< -o $@
-
-pulseaudio.o: pulseaudio.c pulseaudio.h visibility.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(PULSE_CFLAGS) -c $< -o $@
 
 audio-engine.o: audio-engine.c audio-engine.h audio-chiptune.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(ENGINE_CFLAGS) -c $< -o $@
@@ -267,7 +250,6 @@ tui-form.go: string-lib.go pip-colors.go pip-color-names.go
 pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go tui-list-menu.go tui-button.go tui-dialog.go tui-notebook.go tui-entry.go tui-text-area.go tui-form.go
 sqlite-menu.go: time.go event.go action.go tui-list-menu.go
 png.go:
-pulseaudio.go: action.go event.go
 audio.go: action.go event.go
 chiptune.go: audio.go
 radio.go: audio.go chiptune.go
@@ -283,9 +265,6 @@ install: installdirs all
 	$(INSTALL_DATA) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(DESTDIR)$(pkgguilesitedir)
 	$(INSTALL_DATA) $(CORE_GO) $(TUI_GO) $(AUDIO_GO) $(DESTDIR)$(pkgguileobjectdir)
 	$(INSTALL_DATA) $(CORE_LIB) $(DESTDIR)$(guileextensiondir)
-ifeq ($(PULSE_FOUND),yes)
-	$(INSTALL_DATA) $(PULSE_LIB) $(DESTDIR)$(guileextensiondir)
-endif
 ifeq ($(ENGINE_FOUND),yes)
 	$(INSTALL_DATA) $(ENGINE_LIB) $(DESTDIR)$(guileextensiondir)
 endif
@@ -304,7 +283,6 @@ uninstall:
 	-rm -f $(DESTDIR)$(pkgguileobjectdir)/*.go
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui.so
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-png.so
-	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-pulseaudio.so
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-audio.so
 	-rmdir $(DESTDIR)$(pkgguilesitedir)
 	-rmdir $(DESTDIR)$(pkgguileobjectdir)
@@ -312,7 +290,7 @@ uninstall:
 clean:
 	-rm -f *.so *.o *.go
 
-TAGS: $(CORE_C) $(PNG_C) $(PULSE_C) $(ENGINE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(SQLITE_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
+TAGS: $(CORE_C) $(PNG_C) $(ENGINE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(SQLITE_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
 	etags -o $@ $^
 
 installdirs:

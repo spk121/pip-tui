@@ -200,8 +200,9 @@ Phase 3 is complete; it ends at version 0.1.2.
 
 - [ ] Image widget: wrap `pip-image` and the PNG loader on the shared
       widget base; test dithering and palettes.
-- [ ] Audio engine: replace the single chiptune stream with the design
-      in "Audio design" below.
+- [x] Audio engine: replace the single chiptune stream with the design
+      in "Audio design" below.  The demos use it, and the old
+      `(pip-tui pulseaudio)` is gone.
   - [x] Make audio optional at build time and at run time: with no
         libpulse or no sound server, programs run silently.  `make`
         builds the extension only if libpulse is installed, and
@@ -217,9 +218,7 @@ Phase 3 is complete; it ends at version 0.1.2.
         replacing `audio-iterate` and the Scheme write callback.  This
         is `audio-pulse.c`, with a feeder thread that decodes ahead;
         `audio-open` starts it, and `tests/test-audio-server.scm`
-        checks it when a sound server is running.  The old
-        `(pip-tui pulseaudio)` stays until the chiptune generator is
-        ported.
+        checks it when a sound server is running.
   - [x] Effects and loops: samples in memory, effects at once or at a
         time, two loop slots.  Done with the two steps above, and
         checked by ear: recorded from a null sink, every sound is at
@@ -536,10 +535,9 @@ with its events, and the music stream does not run dry.
 - At run time, ffmpeg (or another decoder that writes raw samples) for
   online streams only.
 
-The current API, `tone`, `noise`, `Beep` and
-`pulseaudio-set-write-cb!` with its numbered channels, is replaced.
-The project is pre-alpha, so it is not kept alongside; `pulseaudio-demo`
-moves to the new API.
+The old API, `tone`, `noise`, `Beep` and `pulseaudio-set-write-cb!`
+with its numbered channels, is replaced, and its module
+`(pip-tui pulseaudio)` removed; `pulseaudio-demo` became `audio-demo`.
 
 ## Phase 5: Applications
 
@@ -554,7 +552,7 @@ Phase 0 is complete. Building and testing:
 ```sh
 make            # core + TUI modules (TUI needs guile-ncurses 3.2)
 make core       # only the modules that do not need guile-ncurses
-make media      # PNG and PulseAudio extensions and modules
+make media      # PNG extension and modules, plus audio
 make image      # image renderer (needs tui and media)
 make check      # unit tests; `make check-core` needs only `make core`
 ./uninstalled-env guile examples/tui-label-demo.scm

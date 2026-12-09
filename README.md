@@ -91,10 +91,10 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `highlight-test.scm` | Highlighting part of a label |
 | `color-table.scm`, `color-names-table.scm` | The 256-colour palette and its names |
 | `png-dither-demo.scm` | A PNG drawn with block characters (needs `make media image`) |
-| `pulseaudio-demo.scm` | Typing clicks (silent without libpulse or a sound server) |
+| `audio-demo.scm` | Typing clicks from the chiptune generator (silent without the audio engine or a sound server) |
 
 The progress bar, label-resize and gpsd demos end by themselves. The menubar,
-terminal and PulseAudio demos end when you choose something, the text
+terminal and audio demos end when you choose something, the text
 entry demo with its Quit button, and the Pip-Boy, focus, list menu,
 info menu, notebook, dialog and database demos on `q`. The others end on a
 keypress (the colour table on the second).
@@ -221,7 +221,7 @@ estimates, as far as the receiver knows them.
 - [x] Text Area: (string) multi-line text editing with OK / Cancel
 
 ### Support Libraries
-- [ ] Streaming audio playback
+- [x] Streaming audio playback
 - [x] GPS position
 - [x] Database query
 

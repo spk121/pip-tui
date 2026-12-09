@@ -31,6 +31,9 @@ pip-tui NEWS                                              -*- outline -*-
 - Checked under PipeWire's PulseAudio server as well as PulseAudio.
   audio-open gives up after 5 seconds if the server never sets up a
   stream, where it used to wait for ever.
+- The old (pip-tui pulseaudio), with tone, noise and Beep, is removed.
+  pulseaudio-demo is now audio-demo, and it and tui-terminal-demo click
+  through the new engine.
 
 * Version 0.1.2 (end of Phase 3; not an official release)
 

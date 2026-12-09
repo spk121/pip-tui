@@ -11,7 +11,7 @@
  (pip-tui action-map)
  (pip-tui event)
  (pip-tui tui-action)
- (pip-tui pulseaudio)
+ (pip-tui audio)
  )
 
 (include "sample-text.scm")
@@ -26,6 +26,18 @@
 (mousemask (logior ALL_MOUSE_EVENTS REPORT_MOUSE_POSITION))
 
 
+;; A key click, as the chiptune generator makes it: rendered once into
+;; a sample, and played as an effect, which is heard within about 25 ms.
+(define (make-click!)
+  (let ((t (make-tune)))
+    (tune-note! t 0 0 #:freq 5000 #:attack 0.01 #:decay 0.001 #:sustain 0.01
+                #:release 0.01 #:level 0.5 #:sustain-level 0.4)
+    (tune-end! t)
+    (sample-render! 'click t)))
+
+(audio-open)
+(make-click!)
+
 ;; Make a terminal widget
 (define (finalize term)
   (enqueue-symbolic-action 'main-loop-detach term)
@@ -37,14 +49,14 @@
 ;; Make an action map
 (define amap (action-map-new '()))
 (action-map-add-action! amap (tui-terminal-action-handler) TT)
-(action-map-add-action! amap (pulseaudio-idle-handler) #f)
+(action-map-add-action! amap (audio-idle-handler) #f)
 
 (define (sound-action-activate TT event state)
   (when (symbolic-event? event)
       (let ((c (event-get-data event)))
 	(when (or (eqv? (car c) 'sound-terminal-glyph-new)
 		  (eqv? (car c) 'sound-terminal-drawing-end))
-              (simple-tone 0 0 (list 0.001 0.01 (+ 5000 (random 1)) 0.5 0.4))
+              (effect-play! 'click #:volume 2)
               #f
               ))))
 
@@ -56,6 +68,7 @@
 (main-loop amap)
 
 (endwin)
+(audio-close)
 
 (newline)
 (newline)
