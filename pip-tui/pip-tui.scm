@@ -5,7 +5,8 @@
 ;;;
 ;;;   (use-modules (pip-tui pip-tui))
 ;;;
-;;; The audio module (pip-tui pulseaudio) and the multimedia modules
+;;; The audio module (pip-tui pulseaudio), the support libraries
+;;; (pip-tui gpsd) and (pip-tui sqlite-menu), and the multimedia modules
 ;;; ((pip-tui png), (pip-tui pip-image)), built by `make media', are not
 ;;; re-exported here.
 

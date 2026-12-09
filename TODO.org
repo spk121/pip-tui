@@ -109,7 +109,11 @@
 
    A text editing widget with a OK/Cancel
    buttons.
-** TODO gps position
+** DONE gps position
+   Implemented as the library (pip-tui gpsd), without a widget: a
+   program shows the position with a label or a menu.  The
+   neighborhood name is not done.
+
    This queries the gpsd daemon for the current position of the computer
    and displays the lat, lon.  Ideally, it would also conver that
    lat/lon into a neighborhood name.
@@ -130,6 +134,10 @@
 ** GPS Position
    One widget shows the name of the region.  Can't do that without
    a position database, but, we could show the GPS position.
+   (pip-tui gpsd) gives the position.
+** Database
+   (pip-tui sqlite-menu) shows SQLite queries in list menus and keeps
+   them up to date, with guile-sqlite3.
 ** Images
    Some widgets have images.  Need a library to decode an image to
    an ARGB32 array, and then convert that into ASCII graphics.

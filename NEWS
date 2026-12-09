@@ -1,5 +1,22 @@
 pip-tui NEWS                                              -*- outline -*-
 
+* Version 0.1.2 (end of Phase 3; not an official release)
+
+- tui-list-menu-update-entries! replaces a list menu's entries as new
+  contents of the same list: the cursor stays on its entry, matched by
+  #:data or label, and the menu stays scrolled where it was.
+- New module (pip-tui sqlite-menu), built by `make sqlite` when
+  guile-sqlite3 is installed: it fills a list, description or info
+  menu from an SQLite query of one column (labels) or two (keys and
+  values), and keeps it up to date with tui-list-menu-sync!, or by
+  itself with tui-list-menu-attach-query! and the action from
+  tui-list-menu-refresh-action, which notices changes made by other
+  programs too.  See examples/sqlite-menu-demo.scm.
+- New module (pip-tui gpsd), in plain Scheme with no other
+  dependencies: gpsd-available? says whether gpsd is running, and
+  gpsd-fix returns its latest report of time, position and velocity
+  as an association list.  See examples/gpsd-demo.scm.
+
 * Version 0.1.1 (end of Phase 2; not an official release)
 
 - The widgets now need guile-ncurses 3.2 or later.

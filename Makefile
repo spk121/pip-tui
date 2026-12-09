@@ -4,10 +4,10 @@ SHELL=/bin/sh
 export PACKAGE = pip-tui
 export PACKAGE_BUGREPORT = mike@lonelycactus.com
 export PACKAGE_NAME = pip-tui
-export PACKAGE_STRING = pip-tui 0.1.1
+export PACKAGE_STRING = pip-tui 0.1.2
 export PACKAGE_TARNAME = pip-tui
 export PACKAGE_URL = http://www.lonelycactus.com/software/piptui/
-export PACKAGE_VERSION = 0.1.1
+export PACKAGE_VERSION = 0.1.2
 
 ################################################################
 # EXECUTABLES
@@ -84,6 +84,10 @@ tui:
 audio:
 	$(MAKE) -C pip-tui audio
 
+# (pip-tui sqlite-menu), if guile-sqlite3 is installed.  Part of `make`.
+sqlite:
+	$(MAKE) -C pip-tui sqlite
+
 # PNG extension, plus audio.
 media:
 	$(MAKE) -C pip-tui media
@@ -101,7 +105,7 @@ install: all
 TAGS:
 	$(MAKE) -C pip-tui TAGS
 
-.PHONY: all core tui audio media image install install-media uninstall clean check check-core dist TAGS
+.PHONY: all core tui audio sqlite media image install install-media uninstall clean check check-core dist TAGS
 
 # install-html:
 # install-dvi:

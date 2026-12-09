@@ -159,10 +159,42 @@ Phase 2 is complete; it ends at version 0.1.1.
 
 ## Phase 3: Support libraries that are not multimedia
 
-- [ ] GPS position: gpsd JSON over TCP port 2947 in plain Scheme; a
-      widget shows latitude and longitude.
-- [ ] Database query: a thin wrapper (guile-sqlite3) plus a widget that
-      shows results in an Info or Description Menu.
+- [x] GPS position: gpsd JSON over TCP port 2947 in plain Scheme.
+      No widget: `(pip-tui gpsd)` has `gpsd-available?` and
+      `gpsd-fix`, which returns gpsd's latest time, position and
+      velocity report; `examples/gpsd-demo.scm`.
+- [x] Database query: a thin wrapper (guile-sqlite3) plus a widget that
+      shows results in an Info or Description Menu.  `(pip-tui
+      sqlite-menu)` fills any list menu from a query of one or two
+      columns and syncs it when the database changes;
+      `examples/sqlite-menu-demo.scm`.  Needs the fixed guile-sqlite3.
+
+### Status of Phase 3
+
+Phase 3 is complete; it ends at version 0.1.2.
+
+- `(pip-tui gpsd)` is a core module in plain Scheme, with a small JSON
+  reader of its own: guile-json would add a dependency for no gain on
+  gpsd's one-object lines.  Each call connects, asks and closes, so a
+  program can call it from an idle handler.  It was tried against
+  gpsd 3.25 fed by gpsfake, both with gpsd already reading the
+  receiver (`-n`) and waking it.  Turning a position into a place
+  name, as TODO.org hoped, is not done.
+- `(pip-tui sqlite-menu)` is built only when guile-sqlite3 is
+  installed, as audio is built only with libpulse.  It is not a new
+  widget: it fills the existing list, description and info menus, and
+  `tui-list-menu-update-entries!` was added to the list menu so that
+  a sync keeps the cursor and scrolling.  Changes are noticed through
+  SQLite's `data_version` and `total_changes()`, which cost two small
+  queries a check.
+- guile-sqlite3 is largely unmaintained.  The work found and fixed a
+  dozen bugs in it, in github.com/spk121/guile-sqlite3, to be sent
+  upstream; pip-tui needs that version.  Among them: a trace callback
+  could be garbage collected while in use, SQL ending in whitespace or
+  a comment over-read, `sqlite-exec` did not pass UTF-8, and binding
+  ignored errors.
+- Neither module is re-exported by `(pip-tui pip-tui)`; import them
+  by name.  `make check` runs 21 test files.
 
 ## Phase 4: Multimedia (last)
 

@@ -1,9 +1,9 @@
 # pip-tui
 
 This project is pre-alpha: the API will change and it is not ready for
-use in other programs. Version 0.1.1 marks the end of Phase 2 of
-[PLAN.md](PLAN.md), the plain text widgets; see [NEWS](NEWS) for what
-changed.
+use in other programs. Version 0.1.2 marks the end of Phase 3 of
+[PLAN.md](PLAN.md), the support libraries for GPS position and
+database queries; see [NEWS](NEWS) for what changed.
 
 This project is some widgets for a text user interface inspired by the
 fictional computer from the Fallout video games, and a basic
@@ -22,12 +22,14 @@ and for how the framework works.
 * libunistring and fribidi
 * libpulse, optional: without it, programs run without sound
 * libpng, only for `make media`
+* guile-sqlite3, optional, for `make sqlite`: a version with the fixes
+  in github.com/spk121/guile-sqlite3, not yet released
 * A terminal with 256 colours and a UTF-8 locale (for example
   `LC_ALL=C.UTF-8`)
 
-Later phases are planned to use gpsd (GPS position), guile-sqlite3
-(database queries) and an external player such as mpv (streaming
-audio).
+`(pip-tui gpsd)` talks to gpsd, if one is running, over TCP; it needs
+no gpsd library. Later phases are planned to use an external player
+such as mpv (streaming audio).
 
 ### guile-ncurses
 
@@ -47,9 +49,10 @@ option out and `configure` finds ncursesw by itself.
 ## Building
 
 ```sh
-make              # core, TUI and audio modules (needs guile-ncurses)
+make              # core, TUI and audio modules, and sqlite if found
 make core         # only the modules that don't need guile-ncurses
 make audio        # audio module, with sound if libpulse is installed
+make sqlite       # database menus (needs guile-sqlite3)
 make media        # PNG extension, plus audio
 make image        # image renderer (needs tui and media)
 make check        # unit tests
@@ -76,6 +79,8 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `tui-list-menu-demo.scm` | Two list menus, one alphabetical, with disabled entries, scrolling, focus and mouse; add, remove, disable and enable entries |
 | `tui-info-menu-demo.scm` | A description menu and an info menu, with word-wrapped entries of different heights |
 | `tui-notebook-demo.scm` | A Pip-Boy-style notebook: pages of widgets chosen with tabs at the bottom or top, boxed or not; hover, per-page focus |
+| `gpsd-demo.scm` | Prints gpsd's latest fix, without a TUI; give a host and port to ask a gpsd elsewhere |
+| `sqlite-menu-demo.scm` | A description menu that shows a database table and follows changes to it, including another program's (needs guile-sqlite3) |
 | `tui-text-entry-demo.scm` | A one-line entry, a text area with Send and Cancel, and a form opened with a button |
 | `tui-dialog-demo.scm` | Buttons that open dialogs with two, one and no buttons; focus, hover, modal dialogs |
 | `tui-menubar-demo.scm` | Menubar hotkeys (`x`, `y`, `z`, `f`, `b`) |
@@ -86,10 +91,10 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `png-dither-demo.scm` | A PNG drawn with block characters (needs `make media image`) |
 | `pulseaudio-demo.scm` | Typing clicks (silent without libpulse or a sound server) |
 
-The progress bar and label-resize demos end by themselves. The menubar,
+The progress bar, label-resize and gpsd demos end by themselves. The menubar,
 terminal and PulseAudio demos end when you choose something, the text
 entry demo with its Quit button, and the Pip-Boy, focus, list menu,
-info menu, notebook and dialog demos on `q`. The others end on a
+info menu, notebook, dialog and database demos on `q`. The others end on a
 keypress (the colour table on the second).
 
 ## Using the widgets
@@ -142,6 +147,41 @@ with `action-map-add-focusable!`. To follow terminal resizes, give
 widgets a `#:layout` procedure; `examples/tui-focus-demo.scm` does
 both.
 
+`(pip-tui sqlite-menu)` fills a list, description or info menu from an
+SQLite query of one column (labels) or two (keys and values), and
+keeps it up to date:
+
+```scheme
+(use-modules (sqlite3) (pip-tui sqlite-menu))
+
+(define db (sqlite-open "inventory.db"))
+(tui-list-menu-attach-query! inventory db
+                             "select name, weight from items where weight < ?"
+                             10)
+;; Check for changes, by this program or another, once a second.
+(action-map-add-action! amap (tui-list-menu-refresh-action) inventory)
+```
+
+`tui-list-menu-populate!` and `tui-list-menu-sync!` run a query once,
+the first replacing the entries and the second keeping the cursor on
+the same row.
+
+`(pip-tui gpsd)` asks gpsd for the latest fix. Each call connects,
+asks and hangs up, within a timeout:
+
+```scheme
+(use-modules (pip-tui gpsd))
+
+(gpsd-available?)          ; => "3.25", gpsd's version, or #f
+(let ((fix (gpsd-fix)))    ; => gpsd's TPV report, or #f
+  (and fix (>= (assq-ref fix 'mode) 2)
+       (list (assq-ref fix 'lat) (assq-ref fix 'lon))))
+```
+
+A fix is an association list with gpsd's field names: `mode`, `time`,
+`lat`, `lon`, `altHAE`, `altMSL`, `speed`, `track`, `climb` and error
+estimates, as far as the receiver knows them.
+
 ## Status
 
 ### Framework
@@ -180,8 +220,8 @@ both.
 
 ### Support Libraries
 - [ ] Streaming audio playback
-- [ ] GPS position
-- [ ] Database query
+- [x] GPS position
+- [x] Database query
 
 ### Applications
 - [ ] Streaming music player
