@@ -1,6 +1,8 @@
 ;; A Pip-Boy-style notebook: five pages chosen with the tabs along the
-;; bottom of the screen.  Click a label, or press Left and Right, to
-;; change the page; labels light up as the mouse moves over them.  Tab
+;; bottom of the screen.  Click a label, or press 1 to 5, to change the
+;; page; labels light up as the mouse moves over them.  Left and Right
+;; change the page too, except while a list menu has the focus, since
+;; it uses them to scroll sideways.  Tab
 ;; and Shift-Tab move the keyboard focus between the widgets of the
 ;; page shown, and each page remembers which of its widgets had it.
 ;;

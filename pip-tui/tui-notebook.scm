@@ -26,8 +26,13 @@
 ;;; current-color.  The tab bar is drawn at the bottom of the widget
 ;;; for 'bottom, and at the top for 'top.
 ;;;
+;;;   1 to 9            show the first to ninth page
 ;;;   Left, Right       show the previous or next page
 ;;;   mouse click       show the page whose label was clicked
+;;;
+;;; The notebook usually does not have the focus, so it gets only the
+;;; keys that the focused widget does not use.  A list menu uses Left
+;;; and Right to scroll, but no widget uses the number keys.
 ;;;
 ;;; A label is drawn in reverse while the mouse pointer is over it, to
 ;;; show that it can be clicked.  The pointer is seen only if the
@@ -430,6 +435,10 @@ the notebook used it."
         [i (tui-notebook-current nb)])
     (cond
      [(zero? n) #f]
+     [(and (char? c) (char<=? #\1 c #\9)
+           (< (- (char->integer c) (char->integer #\1)) n))
+      (tui-notebook-set-current! nb (- (char->integer c) (char->integer #\1)))
+      #t]
      [(eqv? c KEY_LEFT)
       (tui-notebook-set-current! nb (modulo (1- i) n))
       #t]

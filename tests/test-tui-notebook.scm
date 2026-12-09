@@ -150,6 +150,11 @@ time."
     (test-equal "Left wraps around to the last page" 4 (tui-notebook-current nb))
     (press nb KEY_RIGHT)
     (test-equal "and Right to the first" 0 (tui-notebook-current nb))
+    (test-equal "a number key is used" #t (press nb #\3))
+    (test-equal "and shows that page" 2 (tui-notebook-current nb))
+    (test-equal "a number past the last page is not used" #f (press nb #\6))
+    (test-equal "nor is 0" #f (press nb #\0))
+    (press nb #\1)
     (test-equal "other keys are not used" #f (press nb #\x))
     (take-symbolic-actions!)
 
@@ -199,6 +204,8 @@ time."
     (test-equal "keys the focused widget does not use reach the notebook"
       '((1 "B")) (changes))
     (test-eq "the new page's widget gets the focus" b1 (action-map-get-focus amap))
+    (test-equal "number keys work whichever widget has the focus" #t (press amap #\1))
+    (press amap #\2)
     (test-assert "and the old page's widgets stop being focusable"
       (not (or (action-map-focusable? amap a1) (action-map-focusable? amap a2))))
     (test-assert "widgets on no page are not affected" (action-map-focusable? amap all))
