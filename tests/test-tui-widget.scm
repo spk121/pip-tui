@@ -1,0 +1,164 @@
+;;; Tests of the widget base, (pip-tui tui-widget), drawn with labels.
+
+(use-modules (srfi srfi-1)
+             (srfi srfi-64)
+             (ncurses curses)
+             (tests screen)
+             (pip-tui pip-color-names)
+             (pip-tui coords)
+             (pip-tui event)
+             (pip-tui action-map)
+             (pip-tui tui-widget)
+             (pip-tui tui-label))
+
+(test-begin "tui-widget")
+
+(define (region y x h w)
+  (map string-trim-right (screen-region y x h w)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Borders
+
+(define (border-of type)
+  (with-test-screen (6 10)
+    (let ([w (tui-label-new 0 0 3 4 #:border-type type)])
+      (region 0 0 3 4))))
+
+(test-equal "no border" '("" "" "") (border-of 'border-none))
+(test-equal "light border" '("┌──┐" "│  │" "└──┘") (border-of 'border-light))
+(test-equal "heavy border" '("┏━━┓" "┃  ┃" "┗━━┛") (border-of 'border-heavy))
+(test-equal "rounded border" '("╭──╮" "│  │" "╰──╯") (border-of 'border-rounded))
+(test-equal "double border" '("╔══╗" "║  ║" "╚══╝") (border-of 'border-double))
+
+(with-test-screen (6 20)
+  (let ([w (tui-label-new 0 0 3 6 #:text "ab")])
+    (test-equal "the border can be changed later"
+      '("┌────┐" "│ab  │" "└────┘")
+      (begin (widget-set-border-type! w 'border-light) (region 0 0 3 6)))
+    (test-equal "and taken away"
+      '("ab" "" "")
+      (begin (widget-set-border-type! w 'border-none) (region 0 0 3 6)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Padding, alignment and content coords
+
+(with-test-screen (10 20)
+  (let ([w (tui-label-new 0 0 5 10 #:text "ab" #:border-type 'border-light
+                          #:horizontal-padding 2 #:vertical-padding 1)])
+    (test-equal "padding inside the border"
+      '("┌────────┐" "│        │" "│  ab    │" "│        │" "└────────┘")
+      (region 0 0 5 10))
+    (test-equal "content coords: (y x height width) inside border and padding"
+      '(2 3 1 4) (call-with-values (lambda () (coords-values (widget-content-coords w))) list))
+    (widget-set-horizontal-padding! w 0)
+    (widget-set-vertical-padding! w 0)
+    (test-equal "content coords without padding" '(1 1 3 8)
+      (call-with-values (lambda () (coords-values (widget-content-coords w))) list))))
+
+(with-test-screen (10 20)
+  (let ([w (tui-label-new 0 0 3 8 #:text "ab"
+                          #:horizontal-alignment 'right
+                          #:vertical-alignment 'bottom)])
+    (test-equal "right and bottom alignment" '("" "" "      ab")
+      (region 0 0 3 8))
+    (widget-set-horizontal-alignment! w 'center)
+    (widget-set-vertical-alignment! w 'center)
+    (test-equal "centred" '("" "   ab" "") (region 0 0 3 8))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Colours and attributes
+
+(with-test-screen (10 20)
+  (let ([w (tui-label-new 0 0 3 6 #:text "ab" #:border-type 'border-light
+                          #:text-color COLOR_INDEX_PIPGREEN2
+                          #:bg-color COLOR_INDEX_PIPGREEN5
+                          #:border-color COLOR_INDEX_PIPGREEN4
+                          #:attributes A_BOLD)])
+    (test-equal "text colours"
+      (list COLOR_INDEX_PIPGREEN2 COLOR_INDEX_PIPGREEN5) (screen-colors 1 1))
+    (test-equal "background colour fills the empty cells"
+      COLOR_INDEX_PIPGREEN5 (cadr (screen-colors 1 4)))
+    (test-equal "border colour"
+      (list COLOR_INDEX_PIPGREEN4 COLOR_INDEX_PIPGREEN5) (screen-colors 0 0))
+    (test-assert "attributes" (logtest A_BOLD (screen-attributes 1 1)))
+    (widget-set-text-color! w COLOR_INDEX_WHITE)
+    (test-equal "changing a colour redraws"
+      COLOR_INDEX_WHITE (car (screen-colors 1 1)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Focus
+
+(with-test-screen (10 30)
+  (let* ([a (tui-label-new 0 0 3 6 #:border-type 'border-light
+                           #:border-color COLOR_INDEX_PIPGREEN4
+                           #:focus-border-color COLOR_INDEX_PIPLIGHTGREEN1)]
+         [b (tui-label-new 0 10 3 6 #:border-type 'border-light
+                           #:border-color COLOR_INDEX_PIPGREEN4)]
+         [amap (action-map-new '())])
+    (for-each (lambda (w)
+                (action-map-add-action! amap (widget-action-handler) w)
+                (action-map-add-focusable! amap w))
+              (list a b))
+    (test-equal "the first focusable widget has the focus" '(#t #f)
+      (list (widget-focused? a) (widget-focused? b)))
+    (test-equal "a focused border uses focus-border-color"
+      COLOR_INDEX_PIPLIGHTGREEN1 (car (screen-colors 0 0)))
+    (press amap #\tab)
+    (test-equal "Tab moves the focus" '(#f #t)
+      (list (widget-focused? a) (widget-focused? b)))
+    (test-equal "the border goes back to border-color"
+      COLOR_INDEX_PIPGREEN4 (car (screen-colors 0 0)))
+    (test-equal "without focus-border-color, focus keeps border-color"
+      COLOR_INDEX_PIPGREEN4 (car (screen-colors 0 10)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Panels: show, hide, stacking, moving and resizing
+
+(with-test-screen (10 30)
+  (let ([a (tui-label-new 0 0 2 6 #:text "AAAAAA")]
+        [b (tui-label-new 0 3 2 6 #:text "BBBBBB")])
+    (test-equal "the newer widget is on top" "AAABBBBBB" (screen-line 0))
+    (widget-top! a)
+    (test-equal "widget-top!" "AAAAAABBB" (screen-line 0))
+    (widget-bottom! a)
+    (test-equal "widget-bottom!" "AAABBBBBB" (screen-line 0))
+    (widget-hide! b)
+    (test-equal "hidden" '(#t "AAAAAA") (list (widget-hidden? b) (screen-line 0)))
+    (widget-show! b)
+    (test-equal "shown again" '(#f "AAABBBBBB") (list (widget-hidden? b) (screen-line 0)))
+    (widget-move! a 4 10)
+    (test-equal "moved" '((4 10) "          AAAAAA")
+      (list (widget-position a) (screen-line 4)))
+    (widget-resize! a 1 3)
+    (test-equal "resized" '((1 3) "          AAA" "")
+      (list (widget-size a) (screen-line 4) (screen-line 5)))
+    (widget-place! a 7 0 2 4)
+    (test-equal "placed" '((7 0) (2 4) "AAAA")
+      (list (widget-position a) (widget-size a) (screen-line 7)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Layout
+
+(with-test-screen (10 20)
+  (let ([w (tui-label-new 0 0 1 1 #:text "x"
+                          #:layout (lambda (lines cols)
+                                     (list (- lines 2) 0 2 cols)))])
+    (test-equal "the layout sets the first position and size"
+      '((8 0) (2 20)) (list (widget-position w) (widget-size w)))
+    (resizeterm 15 30)
+    (widget-handle-event w (resize-event-new #f))
+    (test-equal "and is applied again on a resize event"
+      '((13 0) (2 30)) (list (widget-position w) (widget-size w)))
+    (test-equal "drawn in the new place" "x" (screen-line 13))
+    (widget-set-layout! w (lambda (lines cols) (list 0 0 1 5)))
+    (test-equal "widget-set-layout! applies it at once"
+      '((0 0) (1 5)) (list (widget-position w) (widget-size w)))))
+
+(with-test-screen (10 20)
+  (let ([w (tui-label-new 1 2 3 4)])
+    (resizeterm 15 30)
+    (widget-handle-event w (resize-event-new #f))
+    (test-equal "a widget without a layout stays put"
+      '((1 2) (3 4)) (list (widget-position w) (widget-size w)))))
+
+(test-end "tui-widget")
