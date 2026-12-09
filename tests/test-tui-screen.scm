@@ -34,6 +34,11 @@
     (widget-hide! label)
     (test-equal "hidden" #f (screen-find "Bye"))))
 
+(with-test-screen (5 20)
+  (let ([label (tui-label-new 1 0 1 10 #:text "世X")])
+    (test-equal "screen-find gives the column, after wide characters"
+      '(1 2) (screen-find "X"))))
+
 ;; A second screen starts blank, and the size can differ.
 (with-test-screen (5 20)
   (test-equal "second screen size" '(5 20) (getmaxyx (stdscr)))

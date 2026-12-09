@@ -114,7 +114,8 @@ screen, or #f."
     (cond
      [(null? lines) #f]
      [(string-contains (car lines) str)
-      => (lambda (x) (list y x))]
+      ;; Wide characters before the match take two columns each.
+      => (lambda (i) (list y (string-width (substring (car lines) 0 i))))]
      [else (loop (1+ y) (cdr lines))])))
 
 (define (screen-colors y x)
