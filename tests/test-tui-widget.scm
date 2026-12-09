@@ -9,7 +9,8 @@
              (pip-tui event)
              (pip-tui action-map)
              (pip-tui tui-widget)
-             (pip-tui tui-label))
+             (pip-tui tui-label)
+             (pip-tui tui-terminal))
 
 (test-begin "tui-widget")
 
@@ -110,6 +111,17 @@
       COLOR_INDEX_PIPGREEN4 (car (screen-colors 0 0)))
     (test-equal "without focus-border-color, focus keeps border-color"
       COLOR_INDEX_PIPGREEN4 (car (screen-colors 0 10)))))
+
+(with-test-screen (10 30)
+  (let* ([b (tui-terminal-new 0 0 2 10 "[Link]" #:draw-start-time 0)]
+         [amap (action-map-new '())])
+    (action-map-add-action! amap (widget-action-handler) b)
+    (action-map-add-focusable! amap b)
+    (widget-hide! b)
+    (test-equal "a hidden widget gets no keys" #f (press amap #\newline))
+    (test-equal "or clicks" #f (click amap 0 2))
+    (widget-show! b)
+    (test-equal "until it is shown again" #t (press amap #\newline))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Panels: show, hide, stacking, moving and resizing

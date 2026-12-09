@@ -239,10 +239,14 @@ inside the border and padding."
 
 (define (widget-action-handler)
   "Return an <action> that passes each event to widget-handle-event of
-its target widget."
+its target widget.  A hidden widget gets no key or mouse events, so
+that the widgets of a page that is not shown cannot be used."
   (action-new "tui-widget" #t '()
               (lambda (w event state)
-                (widget-handle-event w event))
+                (if (and (or (kbd-event? event) (mouse-event? event))
+                         (widget-hidden? w))
+                    #f
+                    (widget-handle-event w event)))
               #f))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
