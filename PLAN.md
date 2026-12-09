@@ -120,8 +120,10 @@ before Phase 1.
        frame with zero, one or two buttons, highlighted on hover or
        focus; with no buttons, an [x] at the top right closes it.
        `tui-dialog-open!` makes a dialog modal.
-6. [ ] Notebook (tabs): shows the panel group of the chosen tab and
-       hides the rest.
+6. [x] Notebook (`tui-notebook.scm`): pages of widgets chosen with
+       labels on a line at the bottom or top of the screen, the current
+       one boxed or in bold; shows the widgets of the chosen page and
+       hides the rest, and keeps the keyboard focus of each page.
 7. [ ] Text Entry: multi-line editing with OK / Cancel.
 8. [ ] Form: built from a simple Scheme description of the fields on
        the ncurses form library, returning the values as an alist.
