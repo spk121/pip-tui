@@ -215,4 +215,31 @@ time."
       (filter-map (lambda (a) (and (eq? (car a) 'button-press) (cadr a)))
                   (take-symbolic-actions!)))))
 
+(with-test-screen (10 40)
+  (let* ([shared (tui-button-new 4 0 1 10 "Shared")]
+         [a1 (tui-button-new 0 0 1 10 "A1")]
+         [b1 (tui-button-new 0 0 1 10 "B1")]
+         [nb (tui-notebook-new 7 0 3 40 (list (list "A" a1 shared) (list "B" b1 shared)))]
+         [amap (action-map-new '())])
+    (for-each (lambda (w)
+                (action-map-add-action! amap (widget-action-handler) w)
+                (action-map-add-focusable! amap w))
+              (list a1 shared b1))
+    (press amap #\tab)
+    (tui-notebook-attach! nb amap)
+    (test-assert "a widget on the page shown and on another stays focusable"
+      (action-map-focusable? amap shared))
+    (test-eq "and keeps the focus" shared (action-map-get-focus amap))
+    (test-assert "while the other page's own widgets do not"
+      (not (action-map-focusable? amap b1)))
+    (tui-notebook-set-current! nb 1)
+    (test-assert "on the other page it is still focusable" (action-map-focusable? amap shared))
+    (test-eq "and keeps the focus there too" shared (action-map-get-focus amap))
+    (test-assert "the first page's own widget stops being focusable"
+      (not (action-map-focusable? amap a1)))
+    (test-assert "and the second page's becomes focusable" (action-map-focusable? amap b1))
+    (tui-notebook-set-current! nb 0)
+    (test-assert "going back makes the first page's widgets focusable again"
+      (and (action-map-focusable? amap a1) (action-map-focusable? amap shared)))))
+
 (test-end "tui-notebook")

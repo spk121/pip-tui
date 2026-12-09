@@ -185,38 +185,52 @@ on several pages is shown if it is on the current one."
               (pages nb))
     (for-each widget-show! shown)))
 
-(define (put-away-focus! nb page)
-  "Take the focusable widgets of PAGE out of focus, remembering them,
-and the one with the focus."
+(define (remember-focus! nb page)
+  "Remember which widgets of PAGE are focusable, and which of them has
+the focus."
   (let* ([amap (slot-ref nb 'action-map)]
          [focus (action-map-get-focus amap)]
          [ws (filter (lambda (w) (action-map-focusable? amap w))
                      (slot-ref page 'widgets))])
     (slot-set! page 'focusables ws)
-    (slot-set! page 'focus (and (memq focus ws) focus))
-    (for-each (lambda (w) (action-map-remove-focusable! amap w)) ws)))
+    (slot-set! page 'focus (and (memq focus ws) focus))))
+
+(define (put-away-focus! nb page)
+  "Take the focusable widgets of PAGE out of focus, except those also
+on the current page."
+  (let ([amap (slot-ref nb 'action-map)]
+        [shown (tui-notebook-page-widgets nb (slot-ref nb 'current))])
+    (for-each (lambda (w)
+                (unless (memq w shown)
+                  (action-map-remove-focusable! amap w)))
+              (slot-ref page 'focusables))))
 
 (define (bring-back-focus! nb page)
   "Make the focusable widgets of PAGE take part in focus again, and
-give the focus back to the one that had it, or else the first."
-  (let ([amap (slot-ref nb 'action-map)]
-        [ws (slot-ref page 'focusables)])
+give the focus to the one that had it, or else keep it on a widget of
+PAGE, or else give it to the first."
+  (let* ([amap (slot-ref nb 'action-map)]
+         [ws (slot-ref page 'focusables)]
+         [focus (action-map-get-focus amap)])
     (for-each (lambda (w) (action-map-add-focusable! amap w)) ws)
     (let ([target (or (slot-ref page 'focus)
+                      (and (memq focus ws) focus)
                       (and (pair? ws) (car ws)))])
       (when target
-        (action-map-set-focus! amap target)))
-    (slot-set! page 'focusables '())
-    (slot-set! page 'focus #f)))
+        (action-map-set-focus! amap target)))))
 
 (define (tui-notebook-attach! nb amap)
   "Register the notebook NB with the action map AMAP, and manage the
 keyboard focus of its pages: the focusable widgets of pages that are
-not shown stop taking part in focus until their page is shown."
+not shown stop taking part in focus until their page is shown.  A
+widget on the page shown stays focusable, even if it is also on other
+pages."
   (slot-set! nb 'action-map amap)
   ;; The notebook goes first, so that it sees the pointer leave its
   ;; tabs even when another widget uses the mouse event.
   (action-map-add-action-first! amap (widget-action-handler) nb)
+  ;; Note what is focusable before taking anything out of focus.
+  (for-each (lambda (p) (remember-focus! nb p)) (pages nb))
   (let ([current (tui-notebook-current nb)])
     (for-each (lambda (p i)
                 (unless (eqv? i current)
@@ -232,10 +246,11 @@ NB) if the page changed."
   (let ([old (slot-ref nb 'current)])
     (unless (= i old)
       (when (slot-ref nb 'action-map)
-        (put-away-focus! nb (list-ref (pages nb) old)))
+        (remember-focus! nb (list-ref (pages nb) old)))
       (slot-set! nb 'current i)
       (show-current-page! nb)
       (when (slot-ref nb 'action-map)
+        (put-away-focus! nb (list-ref (pages nb) old))
         (bring-back-focus! nb (list-ref (pages nb) i)))
       (widget-render! nb)
       ;; In the future, changing the page should make a click noise.
@@ -249,6 +264,7 @@ notebook NB.  Its widgets are hidden unless it is the only page."
                                (list (make <page> #:label label #:widgets widgets))))
   (show-current-page! nb)
   (when (and (slot-ref nb 'action-map) (> (tui-notebook-length nb) 1))
+    (remember-focus! nb (last (pages nb)))
     (put-away-focus! nb (last (pages nb))))
   (widget-render! nb))
 
