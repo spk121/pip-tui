@@ -195,6 +195,9 @@
     (click m 5 3)
     (test-equal "click on the border chooses nothing" '(focus-request) (syms))
     (test-equal "click outside the menu is not used" #f (click m 0 0))
+    (click m 4 5 REPORT_MOUSE_POSITION)
+    (test-equal "the pointer moving over the menu does not ask for the focus"
+      '() (syms))
     (click m 4 5 BUTTON4_PRESSED)
     (test-equal "wheel up moves up past the disabled entry" 0 (tui-list-menu-current m))
     (click m 4 5 BUTTON5_PRESSED)

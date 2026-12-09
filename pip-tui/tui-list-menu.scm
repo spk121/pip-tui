@@ -764,7 +764,11 @@ the menu used it."
          (let* ([content (widget-content-coords M)]
                 [row (- (car pos) (coords-get-start-y content))]
                 [col (- (cadr pos) (coords-get-start-x content))])
-           (enqueue-symbolic-action 'focus-request M)
+           ;; A click or the wheel asks for the focus; the pointer
+           ;; merely passing over the menu does not.
+           (when (logtest buttons (logior BUTTON1_CLICKED BUTTON1_PRESSED
+                                          BUTTON4_PRESSED BUTTON5_PRESSED))
+             (enqueue-symbolic-action 'focus-request M))
            (cond
             [(logtest buttons BUTTON4_PRESSED) (move M -1)]
             [(logtest buttons BUTTON5_PRESSED) (move M 1)]
