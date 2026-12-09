@@ -86,7 +86,9 @@ time."
 (with-test-screen (4 28)
   (let ([nb (tui-notebook-new 0 0 1 28 labels #:boxed? #f)])
     (test-equal "labels that do not fit end with an ellipsis, before the corner"
-      "└─── Local Map ─── World M…┘" (car (region 0 0 1 28)))))
+      "└─── Local Map ─── World M…┘" (car (region 0 0 1 28)))
+    (test-equal "a click on the corner chooses no tab" #f (click nb 0 27))
+    (test-equal "but the cell before it does" #t (click nb 0 26))))
 
 (with-test-screen (4 40)
   (let ([nb (tui-notebook-new 0 0 3 40 '("One" "Two") #:line-color COLOR_INDEX_PIPGREEN4)])

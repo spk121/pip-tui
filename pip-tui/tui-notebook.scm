@@ -381,7 +381,8 @@ is its label and the space either side, on any line of the tab bar."
          (list-index (lambda (label start)
                        (and (<= (1- start) col)
                             (<= col (+ start (string-width label)))
-                            (< col (coords-get-width coords))))
+                            ;; The last column is the corner.
+                            (< col (1- (coords-get-width coords)))))
                      (tui-notebook-labels nb)
                      (tab-starts nb)))))
 
