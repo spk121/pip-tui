@@ -206,11 +206,17 @@ Phase 3 is complete; it ends at version 0.1.2.
         libpulse or no sound server, programs run silently.  `make`
         builds the extension only if libpulse is installed, and
         `(pip-tui pulseaudio)` falls back to silent stand-ins.
-  - [ ] Effects loop: a low-latency stream that plays short samples
-        loaded into memory, mixing ones that overlap.
-  - [ ] Music loop: a high-latency stream fed by a source that is
-        either a sound file decoded by libsndfile or the chiptune
-        generator.
+  - [ ] Engine core without PulseAudio: ring buffers, mixers, fades,
+        file sources, and tests that drive it by hand.
+  - [ ] PulseAudio layer: the threaded main loop and the four streams,
+        replacing `audio-iterate` and the Scheme write callback.
+  - [ ] Effects and loops: samples in memory, effects at once or at a
+        time, two loop slots.
+  - [ ] Music and voice: file sources, the next-source slot, ducking;
+        `(pip-tui radio)` with stations that resume or play live.
+  - [ ] Chiptune source: the current generator with 8 voices, notes on
+        the source's timeline, and the commit point.
+  - [ ] Command source, for online streams through ffmpeg.
   - [ ] Verify under PipeWire's PulseAudio server as well as under
         PulseAudio.
 - [ ] Sound effects: wire up the sounds described in `TODO.org`
@@ -221,72 +227,247 @@ Phase 3 is complete; it ends at version 0.1.2.
 
 ## Audio design
 
-The Pip-Boy needs short clicks that follow the user's input, and
-longer audio such as songs on its radio.  In-game terminals need key
-clicks and fake hard-drive noise.  pip-tui gets both from two
-PulseAudio playback streams, which the sound server mixes.
+### The worst case
 
-Why PulseAudio: the PulseAudio client library, libpulse, is the one
-audio API that works on both kinds of Linux desktop in use today.  Most
-distributions now run PipeWire, which includes a PulseAudio server
-(`pipewire-pulse`), so a libpulse program runs there unchanged.
-GStreamer and FFmpeg decode media files and pass the sound on to the
-sound server themselves; they are not another way to reach the
-speakers.  Writing to ALSA directly fights the sound server for the
-device.
+The design starts from everything playing at once:
 
-The current code (`pulseaudio.c`, `pulseaudio.scm`) has one stream, at
-44.1 kHz with a five-second buffer, fed by a chiptune generator: tones
-and noise with attack, decay, sustain and release envelopes, enqueued
-on numbered channels.  That generator is kept and becomes one of the
-music loop's sources.
+1. **Music**: one of
+   - a radio station's songs, played in turn from a list;
+   - an online stream, such as an Icecast station;
+   - chiptune music, whose notes on 8 voices are enqueued from Scheme
+     and rendered seconds ahead of playback.
 
-### Effects loop: low latency
+   Stations can be changed, so music starts and stops, skips songs, and
+   remembers where each station was.
+2. **Voice**: a long one-shot sound, such as a voice message, which can
+   be stopped early.
+3. **Loops**: up to two short sounds repeating, such as an alarm and
+   rain.
+4. **Effects**: short sounds that must land on time: key clicks, button
+   presses, the hard drive seeking and grinding.
 
-- Short sounds: key clicks, mouse clicks, hard-drive seeks and grinds,
-  Pip-Boy dial clicks.
-- The samples are loaded into memory as raw PCM when the program
-  starts (with libsndfile, from WAV or FLAC files), so playing one
-  never touches the disk or a decoder.
-- A target buffer of about 20 to 30 ms (`pa_buffer_attr.tlength`), so a
-  click lands with the keypress.
-- A request from Scheme, such as `(play-effect 'key-click)`, adds the
-  sample to a list of active sounds.  The write callback sums the
-  active sounds, clips the result to 16 bits, and drops each sound when
-  it ends.  Long sounds like a drive grind can loop until stopped.
+All four play together, while the main loop redraws the screen and
+reads the keyboard.
 
-### Music loop: high latency
+### Streams
 
-- Long sounds: songs, radio stations, chiptune music.
-- A target buffer of a few hundred milliseconds, so a slow screen
-  redraw or a busy main loop does not make the sound skip.
-- The stream plays one source at a time; changing the source cuts or
-  fades from one to the next.  Sources:
-  - a sound file, decoded by libsndfile as the stream asks for data
-    (`sf_readf_short`).  libsndfile reads WAV, FLAC, Ogg Vorbis and
-    Opus, and MP3 from version 1.1.0;
-  - the chiptune generator, the current tone and noise code;
-  - a playlist: a list of files played in turn, which is enough for an
-    in-game radio station of local songs.
+There is one PulseAudio playback stream for each of the four roles, and
+the sound server mixes them.
 
-### Main loop
+| Stream  | Plays                              | Target latency | `media.role` |
+|---------|------------------------------------|----------------|--------------|
+| music   | one source at a time, gaplessly    | about 500 ms   | `music`      |
+| voice   | one sound file                     | about 500 ms   | `game`       |
+| ambient | two loop slots, mixed              | about 200 ms   | `game`       |
+| effects | up to 8 samples at once, mixed     | about 25 ms    | `event`      |
 
-Both streams use the non-blocking PulseAudio main loop that the idle
-handler already iterates (`audio-iterate`), so audio adds no threads.
-The effects loop has the tightest deadline, so the main loop's idle
-rate (100 per second) must stay high enough to refill a 20 to 30 ms
-buffer.  If it cannot, the fallback is `pa_threaded_mainloop` for the
-audio alone.
+Separate streams let each have its own latency: only effects pay for a
+short one.  Stopping or changing one never disturbs another, and the
+user can set each one's volume in the desktop's mixer.  The voice
+stream is not given the role `phone`, which some servers use to
+silence music on their own; pip-tui ducks the music itself.
+
+Every stream is 48 kHz, stereo, 32-bit float.  Sources at another rate
+are resampled, with libsamplerate, before they reach a stream, and mono
+sources are copied to both channels.  So a playlist that mixes 44.1 kHz
+and 48 kHz files plays without reopening the stream.
+
+### Threads
+
+Scheme never runs on an audio thread, and the audio never waits for
+Scheme.  A 25 ms buffer underruns if anything holds it up for 25 ms,
+and an ncurses redraw or a garbage collection can take that long.  So
+the current design, iterating the PulseAudio main loop from the idle
+handler and calling a Scheme procedure for samples, is replaced:
+
+- **The PulseAudio thread** (`pa_threaded_mainloop`) runs the four
+  write callbacks.  They do no I/O and take no locks that Scheme
+  holds: music and voice copy from ring buffers, and ambient and effects
+  mix samples that are already in memory.
+- **The feeder thread** fills the music and voice ring buffers: it
+  decodes files, reads the pipe of a stream's decoder process, and
+  renders chiptune notes.  It may block on the disk or the network
+  without harming playback, which is seconds ahead.
+- **The Guile thread** sends commands to the engine through a queue
+  under a mutex, and reads the engine's events from another.  The audio
+  idle handler turns those events into symbolic events, as the widgets'
+  events are, such as `(audio-music-ended ID finished)`.
+
+### Sources
+
+The music and voice streams play sources, which the feeder thread reads:
+
+- **file**: a sound file, decoded by libsndfile: WAV, FLAC, Ogg Vorbis
+  and Opus, and MP3 from libsndfile 1.1.0.  It can start at any frame,
+  so a station can resume in the middle of a song.
+- **command**: raw samples read from the standard output of a child
+  process.  This is how online streams play: something like `ffmpeg
+  -i URL -f f32le -ar 48000 -ac 2 -` deals with HTTP, TLS, codecs and
+  reconnecting, which pip-tui need not.  It settles the old open
+  question in favour of a child process.
+- **chiptune**: the tone and noise generator, below.
+
+The music stream has a slot for the next source as well as the current
+one.  When the current source ends, the next starts with no gap, and
+the engine reports both events, so that Scheme can fill the slot again.
+
+### Chiptune
+
+The generator's tones and noises, with their envelopes, become a
+source with 8 voices.
+
+Notes are timed in seconds on the source's own timeline, where 0 is
+when it started, not by the wall clock, so a slow main loop cannot make
+them late.
+
+The feeder renders about 2 seconds ahead of playback.  It never renders
+past the **commit point**, the time up to which Scheme has promised
+that every note is enqueued.  So a note is never missed because it came
+after the renderer had passed its time.
+
+A sequencer in Scheme runs on a repeating timer from the idle handler,
+every 250 ms or so:
+
+1. Ask for the source's position.
+2. While the commit point is less than 3 seconds ahead of it, enqueue
+   the notes of the next bar and move the commit point to the bar's end.
+
+If Scheme stalls for longer than the lookahead, the music pauses at the
+commit point rather than playing wrong notes.  It goes on when the
+sequencer catches up.
+
+### Stations and playlists
+
+Stations live in Scheme, in a new `(pip-tui radio)`; the engine only
+plays sources and reports positions.
+
+A station has a name, its songs (files, a stream URL, or a chiptune
+song), and its place: which song, and how far into it.  It plays in one
+of two modes:
+
+- **resume** picks up where the station was left.
+- **live** behaves as if the station had kept playing while the radio
+  was tuned elsewhere.  Its place is the time since a start time,
+  modulo the playlist's length, which needs each song's duration from
+  libsndfile.
+
+Tuning to a station asks the engine for the current station's place
+and saves it, then starts the new station at its own place, with a
+short fade.  Skipping starts the next song now.  A stream station
+reconnects when it is tuned again.
+
+### Voice
+
+Only one voice sound plays at a time, and a new one replaces it.  It can
+lower the music while it plays (`#:duck 0.3`), with a short ramp down
+and back.  It ends with `(audio-voice-ended ID finished)`, or
+`(audio-voice-ended ID stopped)` when stopped early.
+
+### Loops and effects
+
+**Samples.** Samples are loaded into memory before use, either from a
+file or rendered from chiptune notes.  Rendering lets the generator
+synthesize clicks and drive noises, so there is less to record and
+license.
+
+**Loops.** Each loop slot repeats a sample seamlessly until it is
+stopped, with a fade in and out and a volume of its own.
+
+**Effects.** An effect plays at once or at a time on the effects
+stream's clock:
+- at once, it is heard within about 25 ms;
+- at a time that is further ahead than the latency, it starts on that
+  exact sample.
+
+A drive noise can therefore be scheduled as a sequence, such as a seek,
+another seek 80 ms later, then a grind.  Up to 8 effects sound at once;
+a ninth stops the oldest.
+
+### Clicks and fades
+
+Starting, stopping, skipping and changing volume all ramp over 5 to 10
+ms, so that nothing clicks.
+
+### API sketch
+
+```scheme
+;; (pip-tui audio)
+(audio-open)  (audio-close)  (audio-state)  (audio-idle-handler)
+
+;; Sources
+(file-source PATH #:start SECONDS)
+(command-source PROGRAM ARG ...)     ; raw f32le, 48 kHz, stereo
+(chiptune-source)
+
+;; Music: one source at a time, and one queued
+(music-play! SOURCE #:fade SECONDS)  => ID
+(music-queue! SOURCE)                => ID
+(music-skip!)  (music-stop! #:fade SECONDS)
+(music-position)                     => (ID . SECONDS) or #f
+(music-volume! LEVEL)
+
+;; Chiptune
+(chiptune-note! SOURCE VOICE TIME PARAMETERS)
+(chiptune-commit! SOURCE TIME)  (chiptune-commit-point SOURCE)
+
+;; Voice
+(voice-play! PATH #:duck LEVEL)      => ID
+(voice-stop! #:fade SECONDS)
+
+;; Samples, loops and effects
+(sample-load! NAME PATH)
+(sample-render! NAME NOTES)          ; from chiptune notes
+(loop-start! SLOT NAME #:fade SECONDS #:volume LEVEL)
+(loop-stop! SLOT #:fade SECONDS)
+(effect-play! NAME #:at TIME #:volume LEVEL #:pan PAN)
+(effect-time)                        ; the effects stream's clock
+
+;; (pip-tui radio)
+(make-station NAME SONGS #:mode 'resume)
+(radio-tune! STATION)  (radio-skip!)  (radio-off!)
+(station-place STATION)              => (INDEX . SECONDS)
+```
+
+Events, as symbolic events from the audio idle handler:
+- `(audio-music-started ID)` and `(audio-music-ended ID REASON)`, where
+  REASON is `finished`, `stopped`, `skipped` or `failed`;
+- `(audio-voice-ended ID REASON)`;
+- `(audio-error STREAM MESSAGE)`.
+
+Without libpulse or a sound server, every procedure is still there and
+does nothing, as now.
+
+### Testing
+
+The engine's core, meaning the ring buffers, mixers, sources, chiptune
+renderer and scheduling, is C that does not call PulseAudio.  Tests
+drive it by hand, asking for N frames as a stream would, and check:
+- that an effect scheduled at a time starts on the right sample;
+- that a source plays on gaplessly into the next;
+- that the renderer stops at the commit point;
+- that fades have no step.
+
+Only a thin layer talks to PulseAudio, and that is checked by ear and
+under both PulseAudio and PipeWire.
+
+### Dependencies
+
+- libpulse, as now.
+- libsndfile and libsamplerate, both new; they are widely packaged.
+  Without them the audio extension is not built, and programs run
+  silently, as they do without libpulse.
+- At run time, ffmpeg (or another decoder that writes raw samples) for
+  online streams only.
+
+The current API, `tone`, `noise`, `Beep` and
+`pulseaudio-set-write-cb!` with its numbered channels, is replaced.
+The project is pre-alpha, so it is not kept alongside; `pulseaudio-demo`
+moves to the new API.
 
 ### Open questions
 
-- Online radio: libsndfile can decode from a callback
-  (`sf_open_virtual`) rather than a file, so an Icecast Ogg stream
-  might be read over HTTP and fed to it.  The alternative is the
-  earlier plan of running `mpv` or `ogg123` as a child process.
-- Sample files: the clicks and drive noises have to be recorded or
-  synthesized, and their licence must allow them in the distribution.
-  The chiptune generator might synthesize some of them.
+- Should stations default to resume or live?
+- Should a voice message duck the music by default?
 
 ## Phase 5: Applications
 
