@@ -27,8 +27,9 @@ and for how the framework works.
 * A terminal with 256 colours and a UTF-8 locale (for example
   `LC_ALL=C.UTF-8`)
 
-Later phases are planned to use gpsd (GPS position) and an external
-player such as mpv (streaming audio).
+`(pip-tui gpsd)` talks to gpsd, if one is running, over TCP; it needs
+no gpsd library. Later phases are planned to use an external player
+such as mpv (streaming audio).
 
 ### guile-ncurses
 
@@ -78,6 +79,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `tui-list-menu-demo.scm` | Two list menus, one alphabetical, with disabled entries, scrolling, focus and mouse; add, remove, disable and enable entries |
 | `tui-info-menu-demo.scm` | A description menu and an info menu, with word-wrapped entries of different heights |
 | `tui-notebook-demo.scm` | A Pip-Boy-style notebook: pages of widgets chosen with tabs at the bottom or top, boxed or not; hover, per-page focus |
+| `gpsd-demo.scm` | Prints gpsd's latest fix, without a TUI; give a host and port to ask a gpsd elsewhere |
 | `sqlite-menu-demo.scm` | A description menu that shows a database table and follows changes to it, including another program's (needs guile-sqlite3) |
 | `tui-text-entry-demo.scm` | A one-line entry, a text area with Send and Cancel, and a form opened with a button |
 | `tui-dialog-demo.scm` | Buttons that open dialogs with two, one and no buttons; focus, hover, modal dialogs |
@@ -89,7 +91,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `png-dither-demo.scm` | A PNG drawn with block characters (needs `make media image`) |
 | `pulseaudio-demo.scm` | Typing clicks (silent without libpulse or a sound server) |
 
-The progress bar and label-resize demos end by themselves. The menubar,
+The progress bar, label-resize and gpsd demos end by themselves. The menubar,
 terminal and PulseAudio demos end when you choose something, the text
 entry demo with its Quit button, and the Pip-Boy, focus, list menu,
 info menu, notebook, dialog and database demos on `q`. The others end on a
@@ -164,6 +166,22 @@ keeps it up to date:
 the first replacing the entries and the second keeping the cursor on
 the same row.
 
+`(pip-tui gpsd)` asks gpsd for the latest fix. Each call connects,
+asks and hangs up, within a timeout:
+
+```scheme
+(use-modules (pip-tui gpsd))
+
+(gpsd-available?)          ; => "3.25", gpsd's version, or #f
+(let ((fix (gpsd-fix)))    ; => gpsd's TPV report, or #f
+  (and fix (>= (assq-ref fix 'mode) 2)
+       (list (assq-ref fix 'lat) (assq-ref fix 'lon))))
+```
+
+A fix is an association list with gpsd's field names: `mode`, `time`,
+`lat`, `lon`, `altHAE`, `altMSL`, `speed`, `track`, `climb` and error
+estimates, as far as the receiver knows them.
+
 ## Status
 
 ### Framework
@@ -202,7 +220,7 @@ the same row.
 
 ### Support Libraries
 - [ ] Streaming audio playback
-- [ ] GPS position
+- [x] GPS position
 - [x] Database query
 
 ### Applications

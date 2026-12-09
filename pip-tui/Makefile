@@ -108,7 +108,8 @@ CORE_SCM = \
  event.scm \
  action.scm \
  action-map.scm \
- pip-color-names.scm
+ pip-color-names.scm \
+ gpsd.scm
 
 # Modules that need guile-ncurses.
 TUI_SCM = \
@@ -201,7 +202,7 @@ pulseaudio.o: pulseaudio.c pulseaudio.h visibility.h
 	$(SCM_ENV) $(GUILD) compile $(SCMFLAGS) -o $@ $<
 
 # Module dependencies, so that imported modules are compiled first.
-data-lib.go time.go typecheck.go pip-color-names.go:
+data-lib.go time.go typecheck.go pip-color-names.go gpsd.go:
 unistring.go: typecheck.go
 fribidi.go: $(CORE_LIB)
 string-lib.go: typecheck.go unistring.go fribidi.go

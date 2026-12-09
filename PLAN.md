@@ -159,8 +159,10 @@ Phase 2 is complete; it ends at version 0.1.1.
 
 ## Phase 3: Support libraries that are not multimedia
 
-- [ ] GPS position: gpsd JSON over TCP port 2947 in plain Scheme; a
-      widget shows latitude and longitude.
+- [x] GPS position: gpsd JSON over TCP port 2947 in plain Scheme.
+      No widget: `(pip-tui gpsd)` has `gpsd-available?` and
+      `gpsd-fix`, which returns gpsd's latest time, position and
+      velocity report; `examples/gpsd-demo.scm`.
 - [x] Database query: a thin wrapper (guile-sqlite3) plus a widget that
       shows results in an Info or Description Menu.  `(pip-tui
       sqlite-menu)` fills any list menu from a query of one or two
