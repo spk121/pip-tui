@@ -102,6 +102,62 @@
       (map string-trim-right (screen-region 0 0 6 10)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Updating the entries
+
+(with-test-screen (12 30)
+  (let ([m (tui-list-menu-new 0 0 4 10 '("a" "b" "c" "d" "e" "f" "g" "h"))])
+    (tui-list-menu-set-current! m "f")
+    (take-symbolic-actions!)
+    (test-equal "scrolled to the cursor" '("c        ↑" "d" "e" "f        ↓")
+      (map string-trim-right (screen-region 0 0 4 10)))
+    (tui-list-menu-update-entries! m '("a" "b" "c" "d" "e" "f" "g" "h" "i"))
+    (test-equal "update: the cursor stays on its entry" "f"
+      (tui-list-menu-current-label m))
+    (test-equal "update: the menu stays scrolled" '("c        ↑" "d" "e" "f        ↓")
+      (map string-trim-right (screen-region 0 0 4 10)))
+    (test-equal "update: nothing is sent when the current entry is the same"
+      '() (syms))
+    (tui-list-menu-update-entries! m '("0" "a" "b" "c" "d" "e" "f" "g"))
+    (test-equal "update: the cursor follows its entry when it moves" "f"
+      (tui-list-menu-current-label m))
+    (test-equal "update: nothing is sent when the entry only moves" '() (syms))
+    (tui-list-menu-update-entries! m '("0" "a" "b" "c" "d" "e" "g"))
+    (test-equal "update: when the entry is gone, the cursor keeps its place"
+      "g" (tui-list-menu-current-label m))
+    (test-equal "update: and the change is sent" '(list-menu-change) (syms))
+    (tui-list-menu-update-entries! m '("x"))
+    (test-equal "update: a shorter list puts the cursor on its last entry"
+      "x" (tui-list-menu-current-label m))
+    (take-symbolic-actions!)
+    (tui-list-menu-update-entries! m '())
+    (test-equal "update: an empty list leaves no current entry" #f
+      (tui-list-menu-current m))
+    (tui-list-menu-update-entries! m '("y" "z"))
+    (test-equal "update: an empty menu gets its cursor on the first entry"
+      "y" (tui-list-menu-current-label m))))
+
+(with-test-screen (12 30)
+  (let ([m (tui-list-menu-new 0 0 4 10 '(("Alpha" #:data 1) ("Beta" #:data 2)))])
+    (tui-list-menu-set-current! m 1)
+    (take-symbolic-actions!)
+    (tui-list-menu-update-entries! m '(("Gamma" #:data 2) ("Alpha" #:data 1)))
+    (test-equal "update: entries are matched by their data" "Gamma"
+      (tui-list-menu-current-label m))
+    (test-equal "update: a new label for the current entry is sent"
+      '(list-menu-change) (syms))))
+
+(with-test-screen (12 30)
+  (let ([m (tui-description-menu-new 0 0 4 20 '(("HP" . "90") ("AP" . "60")))])
+    (take-symbolic-actions!)
+    (tui-list-menu-update-entries! m '(("HP" . "95") ("AP" . "60")))
+    (test-equal "update: a description menu's new values are shown"
+      "95" (tui-list-menu-value m "HP"))
+    (test-equal "update: a new value for the current entry is sent"
+      '(list-menu-change) (syms))
+    (tui-list-menu-update-entries! m '(("HP" . "95") ("AP" . "65")))
+    (test-equal "update: a new value elsewhere is not" '() (syms))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Keys
 
 (with-test-screen (12 30)

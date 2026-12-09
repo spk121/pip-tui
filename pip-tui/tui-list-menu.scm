@@ -42,6 +42,12 @@
 ;;;
 ;;; Procedures that take an entry REF accept either its index, counting
 ;;; from 0, or its label, which means the first entry with that label.
+;;;
+;;; tui-list-menu-set-entries! replaces the entries and puts the cursor
+;;; back on the first one.  tui-list-menu-update-entries! replaces them
+;;; as new contents of the same list, such as the latest result of a
+;;; query: the cursor stays on the entry it was on, matched by its #:data
+;;; value or else its label, and the menu stays scrolled where it was.
 
 ;;; Description and info menus
 ;;;
@@ -119,6 +125,7 @@
             tui-list-menu-length
             tui-list-menu-labels
             tui-list-menu-set-entries!
+            tui-list-menu-update-entries!
             tui-list-menu-append!
             tui-list-menu-insert!
             tui-list-menu-remove!
@@ -407,6 +414,39 @@ on the first enabled entry."
     (slot-set! M 'top 0)
     (slot-set! M 'left 0)
     (update! M)))
+
+(define (entry-identity e)
+  "What an entry is matched by when the entries are replaced: its #:data
+value if it has one, or else its label."
+  (or (entry-data e) (entry-label e)))
+
+(define (tui-list-menu-update-entries! M lst)
+  "Replace the entries of the list menu M with LST, as for new contents
+of the same list.  The cursor stays on the entry it was on, found by
+its #:data value if it has one or else by its label; if that entry is
+gone, it stays at the same place in the list.  The menu stays
+scrolled where it was.  If the entry under the cursor changes, or its
+label or value does, the menu sends list-menu-change."
+  (let* ([old (and (current M) (list-ref (entries M) (current M)))]
+         [es (sort-entries M (map ->entry lst))]
+         [i (and old
+                 (list-index (lambda (e)
+                               (equal? (entry-identity e) (entry-identity old)))
+                             es))])
+    (slot-set! M 'entries es)
+    (slot-set! M 'current (and (pair? es)
+                               (or i
+                                   (and (current M) (min (current M) (1- (length es))))
+                                   0)))
+    (slot-set! M 'top (min (slot-ref M 'top) (max 0 (1- (length es)))))
+    (update! M)
+    (let ([new (and (current M) (list-ref (entries M) (current M)))])
+      (when (and new
+                 (not (and old
+                           (equal? (entry-identity new) (entry-identity old))
+                           (equal? (entry-label new) (entry-label old))
+                           (equal? (entry-value new) (entry-value old)))))
+        (send! M 'list-menu-change)))))
 
 (define* (tui-list-menu-insert! M entry #:optional index)
   "Insert ENTRY, a string or a list of a string and keywords, into the

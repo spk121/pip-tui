@@ -1,5 +1,11 @@
 pip-tui NEWS                                              -*- outline -*-
 
+* Version 0.1.2
+
+- tui-list-menu-update-entries! replaces a list menu's entries as new
+  contents of the same list: the cursor stays on its entry, matched by
+  #:data or label, and the menu stays scrolled where it was.
+
 * Version 0.1.1 (end of Phase 2; not an official release)
 
 - The widgets now need guile-ncurses 3.2 or later.
