@@ -158,7 +158,7 @@
 (define-class <tui-list-menu> (<tui-widget>)
   (entries #:init-value '())
   (current #:init-value #f)          ; index of the cursor, or #f
-  (top #:init-value 0)               ; index of the first line shown
+  (top #:init-value 0)               ; index of the first entry shown
   (left #:init-value 0)              ; columns scrolled sideways
   (disabled-color #:init-keyword #:disabled-color
                   #:init-value COLOR_INDEX_PIPGREEN5)
@@ -443,40 +443,103 @@ entry in that direction if DELTA runs off the end, or #f."
                            (iota (max 0 (- c target 1)) (1+ target)))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Lines of an entry
+;;
+;; An entry is drawn as one or more lines.  The list menu draws each
+;; label on one line; menus made from it can draw an entry on several.
+
+(define-generic list-menu-entry-lines)
+
+(define-method (list-menu-entry-lines (M <tui-list-menu>) e width)
+  "Return the lines that show the entry E of the menu M in WIDTH
+columns, as a list of strings.  Lines wider than WIDTH are cut off or
+scrolled sideways when drawn."
+  (list (entry-label e)))
+
+(define (entry-height M e width)
+  (max 1 (length (list-menu-entry-lines M e width))))
+
+(define (lines-from M i width)
+  "The number of lines that the entries from index I to the end need."
+  (fold (lambda (e acc) (+ acc (entry-height M e width)))
+        0 (drop (entries M) (min i (tui-list-menu-length M)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Scrolling
 
 (define (view-height M)
   (coords-get-height (widget-content-coords M)))
 
+(define (content-width M)
+  (coords-get-width (widget-content-coords M)))
+
 (define (overflows? M)
-  (> (tui-list-menu-length M) (view-height M)))
+  (> (lines-from M 0 (content-width M)) (view-height M)))
 
 (define (text-width M)
-  "The columns available for the labels: the content width less the
+  "The columns available for the entries: the content width less the
 column for the ↑ and ↓ markers, if they are needed."
-  (let ([w (coords-get-width (widget-content-coords M))])
+  (let ([w (content-width M)])
     (max 0 (if (overflows? M) (1- w) w))))
 
-(define (widest M)
-  (fold (lambda (e acc) (max acc (string-width (entry-label e)))) 0 (entries M)))
+(define (widest M width)
+  (fold (lambda (e acc)
+          (fold (lambda (line acc) (max acc (string-width line)))
+                acc (list-menu-entry-lines M e width)))
+        0 (entries M)))
 
 (define (clamp-left! M)
-  (slot-set! M 'left
-             (max 0 (min (slot-ref M 'left) (- (widest M) (text-width M))))))
+  (let ([w (text-width M)])
+    (slot-set! M 'left
+               (max 0 (min (slot-ref M 'left) (- (widest M w) w))))))
 
 (define (scroll-to-current! M)
-  (let ([h (view-height M)]
-        [c (current M)]
-        [top (slot-ref M 'top)])
+  (let* ([h (view-height M)]
+         [w (text-width M)]
+         [c (current M)]
+         [height (lambda (i) (entry-height M (list-ref (entries M) i) w))])
     (when (and c (positive? h))
-      (cond
-       [(< c top) (slot-set! M 'top c)]
-       [(>= c (+ top h)) (slot-set! M 'top (1+ (- c h)))]))
+      (when (< c (slot-ref M 'top))
+        (slot-set! M 'top c))
+      ;; Scroll down until the current entry fits, or is at the top if
+      ;; it is taller than the menu.
+      (let loop ()
+        (let ([top (slot-ref M 'top)])
+          (when (and (< top c)
+                     (> (fold + 0 (map height (iota (1+ (- c top)) top))) h))
+            (slot-set! M 'top (1+ top))
+            (loop)))))
     ;; Do not leave blank lines at the bottom if entries are hidden
     ;; above.
-    (slot-set! M 'top
-               (max 0 (min (slot-ref M 'top) (- (tui-list-menu-length M) h))))
+    (let loop ()
+      (let ([top (slot-ref M 'top)])
+        (when (and (positive? top) (<= (lines-from M (1- top) w) h))
+          (slot-set! M 'top (1- top))
+          (loop))))
     (clamp-left! M)))
+
+(define (page-delta M dir)
+  "The number of entries, at least one, to move from the cursor in the
+direction DIR (1 or -1) to go a screenful."
+  (let ([h (view-height M)]
+        [w (text-width M)]
+        [n (tui-list-menu-length M)])
+    (let loop ([i (+ (or (current M) 0) dir)] [k 0] [lines 0])
+      (if (or (< i 0) (>= i n))
+          (max 1 k)
+          (let ([lines (+ lines (entry-height M (list-ref (entries M) i) w))])
+            (if (> lines h)
+                (max 1 k)
+                (loop (+ i dir) (1+ k) lines)))))))
+
+(define (entry-at-row M row)
+  "The index of the entry drawn on line ROW of the content, or #f."
+  (let ([w (text-width M)]
+        [n (tui-list-menu-length M)])
+    (let loop ([i (slot-ref M 'top)] [y 0])
+      (and (< i n)
+           (let ([y2 (+ y (entry-height M (list-ref (entries M) i) w))])
+             (if (< row y2) i (loop (1+ i) y2)))))))
 
 (define (scroll-sideways! M delta)
   (let ([old (slot-ref M 'left)])
@@ -542,25 +605,29 @@ text is cut off."
                  (or (slot-ref M 'unfocused-highlight-color) fg))]
          [lst (entries M)]
          [n (length lst)])
-    (do ([row 0 (1+ row)]) ((>= row h))
-      (let ([i (+ top row)])
-        (when (< i n)
-          (let* ([e (list-ref lst i)]
-                 [str (fit-label (entry-label e) left w)])
-            (cond
-             [(eqv? i (current M))
-              (draw-line M pan (+ y0 row) x0 w str
-                         (if (entry-enabled? e) bg (slot-ref M 'disabled-color))
-                         hl)]
-             [(entry-enabled? e)
-              (draw-line M pan (+ y0 row) x0 w str fg bg)]
-             [else
-              (draw-line M pan (+ y0 row) x0 w str (slot-ref M 'disabled-color) bg)])))))
+    ;; Draw the entries from TOP down, as many lines as fit.
+    (let loop ([i top] [row 0])
+      (when (and (< i n) (< row h))
+        (let* ([e (list-ref lst i)]
+               [lines (list-menu-entry-lines M e w)]
+               [lines (if (null? lines) '("") lines)]
+               [colors (cond
+                        [(eqv? i (current M))
+                         (list (if (entry-enabled? e) bg (slot-ref M 'disabled-color))
+                               hl)]
+                        [(entry-enabled? e) (list fg bg)]
+                        [else (list (slot-ref M 'disabled-color) bg)])])
+          (for-each (lambda (line k)
+                      (when (< (+ row k) h)
+                        (draw-line M pan (+ y0 row k) x0 w (fit-label line left w)
+                                   (car colors) (cadr colors))))
+                    lines (iota (length lines)))
+          (loop (1+ i) (+ row (length lines))))))
     ;; The scroll markers.
     (when (and (overflows? M) (positive? h))
       (when (positive? top)
         (draw-line M pan y0 (+ x0 w) 1 "↑" fg bg))
-      (when (< (+ top h) n)
+      (when (> (lines-from M top w) h)
         (draw-line M pan (+ y0 h -1) (+ x0 w) 1 "↓" fg bg)))))
 
 (define-method (widget-prepare! (M <tui-list-menu>))
@@ -572,7 +639,7 @@ text is cut off."
 
 (define (handle-key M c)
   "Act on the key C.  Return #t if the menu used it."
-  (let ([h (max 1 (view-height M))])
+  (let ()
     (define (go delta)
       (let ([i (step M delta)])
         (when i (move-to! M i))
@@ -581,8 +648,8 @@ text is cut off."
      [(null? (entries M)) #f]
      [(eqv? c KEY_UP) (go -1)]
      [(eqv? c KEY_DOWN) (go 1)]
-     [(eqv? c KEY_PPAGE) (go (- h))]
-     [(eqv? c KEY_NPAGE) (go h)]
+     [(eqv? c KEY_PPAGE) (go (- (page-delta M -1)))]
+     [(eqv? c KEY_NPAGE) (go (page-delta M 1))]
      [(eqv? c KEY_HOME) (go (- (tui-list-menu-length M)))]
      [(eqv? c KEY_END) (go (tui-list-menu-length M))]
      [(eqv? c KEY_LEFT) (scroll-sideways! M (- (slot-ref M 'scroll-step))) #t]
@@ -610,9 +677,8 @@ the menu used it."
             [(and (logtest buttons (logior BUTTON1_CLICKED BUTTON1_PRESSED))
                   (< -1 row (coords-get-height content))
                   (< -1 col (coords-get-width content)))
-             (let ([i (+ (slot-ref M 'top) row)])
-               (when (and (< i (tui-list-menu-length M))
-                          (entry-enabled? (list-ref (entries M) i)))
+             (let ([i (entry-at-row M row)])
+               (when (and i (entry-enabled? (list-ref (entries M) i)))
                  (move-to! M i)
                  (tui-list-menu-select! M)))])
            ;; A click anywhere on the menu is used up, so that widgets
