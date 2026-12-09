@@ -84,14 +84,19 @@ coords left over for the bar."
                  #:attr (widget-attributes w)
                  #:fg-color (widget-text-color w)
                  #:bg-color (widget-bg-color w))
-    (if (eqv? (slot-ref w 'text-location) 'top)
-        ;; The text is above the bar, which loses a line.
-        (coords-adjust coords 1 0 -1 0)
-        ;; The text is to the left of the bar, which loses the width of
-        ;; the text plus a one-cell gutter.
-        (let ([text-width (string-width
-                           (string-trim-right-to-width text (1- width)))])
-          (coords-adjust coords 0 (1+ text-width) 0 (- (1+ text-width)))))))
+    (cond
+     [(string-null? text)
+      ;; With no text, the bar has all the room.
+      coords]
+     [(eqv? (slot-ref w 'text-location) 'top)
+      ;; The text is above the bar, which loses a line.
+      (coords-adjust coords 1 0 -1 0)]
+     [else
+      ;; The text is to the left of the bar, which loses the width of
+      ;; the text plus a one-cell gutter.
+      (let ([text-width (string-width
+                         (string-trim-right-to-width text (1- width)))])
+        (coords-adjust coords 0 (1+ text-width) 0 (- (1+ text-width))))])))
 
 (define-method (widget-draw (w <tui-progress-bar>) coords)
   (render-bar (widget-panel w) (slot-ref w 'fraction)
