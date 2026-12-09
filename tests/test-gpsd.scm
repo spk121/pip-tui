@@ -125,6 +125,9 @@
 (test-equal "gpsd-available? is #f with nothing listening" #f
   (gpsd-available? #:host "127.0.0.1" #:port (free-port)))
 
+(test-equal "a host can be given by name" "3.25"
+  (gpsd-available? #:host "localhost" #:port (fake-gpsd (lambda (c) '()))))
+
 (test-equal "or for a host that does not exist" #f
   (gpsd-available? #:host "no-such-host.invalid"))
 

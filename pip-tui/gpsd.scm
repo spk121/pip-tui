@@ -41,6 +41,7 @@
 
 (define-module (pip-tui gpsd)
   #:use-module (ice-9 match)
+  #:use-module (ice-9 threads)
   #:use-module (srfi srfi-1)
   #:export (gpsd-available?
             gpsd-fix
@@ -216,15 +217,37 @@
         (close-port sock)
         #f))))
 
+(define (lookup host port flags)
+  (catch 'getaddrinfo-error
+    (lambda ()
+      (getaddrinfo host (number->string port) (logior AI_NUMERICSERV flags)
+                   0 SOCK_STREAM))
+    (lambda args '())))
+
+(define (resolve host port deadline)
+  ;; The addresses of HOST.  getaddrinfo cannot be interrupted, and a
+  ;; name may take the resolver much longer than the deadline, so a
+  ;; name is looked up in a thread that is left behind if it is late.
+  (let ((numeric (lookup host port AI_NUMERICHOST)))
+    (if (pair? numeric)
+        numeric
+        (let* ((thread (call-with-new-thread (lambda () (lookup host port 0))))
+               (t (gettimeofday))
+               (us (+ (cdr t) (inexact->exact
+                               (round (* 1000000 (seconds-left deadline)))))))
+          (join-thread thread
+                       (cons (+ (car t) (quotient us 1000000))
+                             (remainder us 1000000))
+                       '())))))
+
 (define (gpsd-connect host port deadline)
-  (let ((addrs (catch 'getaddrinfo-error
-                 (lambda ()
-                   (getaddrinfo host (number->string port) AI_NUMERICSERV
-                                0 SOCK_STREAM))
-                 (lambda args '()))))
+  (let ((addrs (resolve host port deadline)))
     (any (lambda (ai) (and (positive? (seconds-left deadline))
                            (connect-to ai deadline)))
          addrs)))
+
+;; The longest line read.  gpsd's longest reports are a few kilobytes.
+(define max-line-length 65536)
 
 (define (read-line-before sock deadline)
   ;; The next line from SOCK, or #f if it does not come before the
