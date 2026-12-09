@@ -84,6 +84,9 @@ PNG_LIBS = $(shell $(PKG_CONFIG) libpng --libs)
 # is installed.  Without it, (pip-tui pulseaudio) still loads and its
 # procedures do nothing.
 PULSE_FOUND := $(shell $(PKG_CONFIG) --exists libpulse && echo yes)
+
+# guile-sqlite3 is a Scheme module, so it is found by loading it.
+SQLITE_FOUND := $(shell $(GUILE) -c '(use-modules (sqlite3))' >/dev/null 2>&1 && echo yes)
 PULSE_LIB = piptui-pulseaudio.so
 PULSE_C = pulseaudio.c
 PULSE_CFLAGS = $(shell $(PKG_CONFIG) libpulse --cflags)
@@ -130,6 +133,9 @@ TUI_SCM = \
 # Audio, which works with or without the PulseAudio extension.
 AUDIO_SCM = pulseaudio.scm
 
+# Database queries in menus, built only if guile-sqlite3 is installed.
+SQLITE_SCM = sqlite-menu.scm
+
 # Multimedia modules.
 MEDIA_SCM = png.scm
 
@@ -139,13 +145,14 @@ IMAGE_SCM = pip-image.scm
 CORE_GO = $(CORE_SCM:.scm=.go)
 TUI_GO = $(TUI_SCM:.scm=.go)
 AUDIO_GO = $(AUDIO_SCM:.scm=.go)
+SQLITE_GO = $(SQLITE_SCM:.scm=.go)
 MEDIA_GO = $(MEDIA_SCM:.scm=.go)
 IMAGE_GO = $(IMAGE_SCM:.scm=.go)
 
 ################################################################
 # TARGETS
 
-all: core tui audio
+all: core tui audio sqlite
 
 core: $(CORE_LIB) $(CORE_GO)
 
@@ -156,6 +163,13 @@ audio: core $(PULSE_LIB) $(AUDIO_GO)
 else
 audio: core $(AUDIO_GO)
 	@echo "libpulse not found: building (pip-tui pulseaudio) without sound"
+endif
+
+ifeq ($(SQLITE_FOUND),yes)
+sqlite: tui $(SQLITE_GO)
+else
+sqlite:
+	@echo "guile-sqlite3 not found: not building (pip-tui sqlite-menu)"
 endif
 
 media: core audio $(PNG_LIB) $(MEDIA_GO)
@@ -213,6 +227,7 @@ tui-entry.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-w
 tui-text-area.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go tui-button.go tui-entry.go
 tui-form.go: string-lib.go pip-colors.go pip-color-names.go
 pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go tui-list-menu.go tui-button.go tui-dialog.go tui-notebook.go tui-entry.go tui-text-area.go tui-form.go
+sqlite-menu.go: time.go event.go action.go tui-list-menu.go
 png.go:
 pulseaudio.go: action.go event.go
 pip-image.go: pip-colors.go
@@ -229,6 +244,10 @@ install: installdirs all
 	$(INSTALL_DATA) $(CORE_LIB) $(DESTDIR)$(guileextensiondir)
 ifeq ($(PULSE_FOUND),yes)
 	$(INSTALL_DATA) $(PULSE_LIB) $(DESTDIR)$(guileextensiondir)
+endif
+ifeq ($(SQLITE_FOUND),yes)
+	$(INSTALL_DATA) $(SQLITE_SCM) $(DESTDIR)$(pkgguilesitedir)
+	$(INSTALL_DATA) $(SQLITE_GO) $(DESTDIR)$(pkgguileobjectdir)
 endif
 
 install-media: installdirs media image
@@ -248,7 +267,7 @@ uninstall:
 clean:
 	-rm -f *.so *.o *.go
 
-TAGS: $(CORE_C) $(PNG_C) $(PULSE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
+TAGS: $(CORE_C) $(PNG_C) $(PULSE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(SQLITE_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
 	etags -o $@ $^
 
 installdirs:
@@ -256,4 +275,4 @@ installdirs:
 	  test -z "$$dir" || $(MKDIR) -p "$$dir"; \
 	done
 
-.PHONY: all core tui audio media image check check-core install install-media uninstall clean installdirs
+.PHONY: all core tui audio sqlite media image check check-core install install-media uninstall clean installdirs

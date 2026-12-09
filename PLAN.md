@@ -161,8 +161,11 @@ Phase 2 is complete; it ends at version 0.1.1.
 
 - [ ] GPS position: gpsd JSON over TCP port 2947 in plain Scheme; a
       widget shows latitude and longitude.
-- [ ] Database query: a thin wrapper (guile-sqlite3) plus a widget that
-      shows results in an Info or Description Menu.
+- [x] Database query: a thin wrapper (guile-sqlite3) plus a widget that
+      shows results in an Info or Description Menu.  `(pip-tui
+      sqlite-menu)` fills any list menu from a query of one or two
+      columns and syncs it when the database changes;
+      `examples/sqlite-menu-demo.scm`.  Needs the fixed guile-sqlite3.
 
 ## Phase 4: Multimedia (last)
 

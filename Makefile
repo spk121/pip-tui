@@ -84,6 +84,10 @@ tui:
 audio:
 	$(MAKE) -C pip-tui audio
 
+# (pip-tui sqlite-menu), if guile-sqlite3 is installed.  Part of `make`.
+sqlite:
+	$(MAKE) -C pip-tui sqlite
+
 # PNG extension, plus audio.
 media:
 	$(MAKE) -C pip-tui media
@@ -101,7 +105,7 @@ install: all
 TAGS:
 	$(MAKE) -C pip-tui TAGS
 
-.PHONY: all core tui audio media image install install-media uninstall clean check check-core dist TAGS
+.PHONY: all core tui audio sqlite media image install install-media uninstall clean check check-core dist TAGS
 
 # install-html:
 # install-dvi:
