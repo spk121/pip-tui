@@ -87,7 +87,20 @@
     (test-equal "the text cannot grow past max-length" "abcd" (tui-entry-text e))
     (tui-entry-set-text! e "123456")
     (test-equal "even when set" "1234" (tui-entry-text e))
-    (test-equal "setting the text puts the cursor at its end" 4 (tui-entry-cursor e))))
+    (test-equal "setting the text puts the cursor at its end" 4 (tui-entry-cursor e))
+    (tui-entry-set-cursor! e 1)
+    (tui-entry-set-max-length! e 2)
+    (test-equal "lowering the limit truncates text and preserves an in-range cursor"
+      '("12" 1) (list (tui-entry-text e) (tui-entry-cursor e)))
+    (tui-entry-set-max-length! e 0)
+    (test-equal "lowering the limit clamps the cursor" '("" 0)
+      (list (tui-entry-text e) (tui-entry-cursor e)))
+    (tui-entry-set-max-length! e #f)
+    (type e "abcd")
+    (tui-entry-set-max-length! e 2)
+    (take-symbolic-actions!)
+    (press e #\newline)
+    (test-equal "submission respects a lowered limit" '("ab") (actions 'entry-submit))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; The cursor and scrolling

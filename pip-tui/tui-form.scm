@@ -33,7 +33,8 @@
 ;;;                         edit the field
 ;;;
 ;;; tui-form-run returns an alist of each field's key and its text,
-;;; without trailing spaces, or #f if the form was cancelled.
+;;; without trailing spaces, or #f if the form was cancelled, resized,
+;;; or does not fit on the screen.
 
 (define-module (pip-tui tui-form)
   #:use-module (srfi srfi-1)
@@ -69,9 +70,9 @@
                        (border-color COLOR_INDEX_PIPGREEN1))
   "Show a form with FIELDS, described above, and let the user fill it
 in.  Return an alist of each field's key and its text, or #f if the
-form was cancelled.  The form is boxed, with TITLE on its top border,
-and centred on the screen unless its top-left corner is given as Y
-and X."
+form was cancelled, resized, or does not fit.  The form is boxed, with
+TITLE on its top border, and centred on the screen unless its top-left
+corner is given as Y and X."
   (let* ([label-w (fold (lambda (f acc) (max acc (string-width (field-label f)))) 0 fields)]
          [field-x (+ label-w 3)]
          [width (max (+ 2 (string-width INVALID) 2)
@@ -81,11 +82,12 @@ and X."
          ;; hint, inside the border.
          [height (+ 2 1 (max 1 (1- (* 2 (length fields)))) 1 1)]
          [size (getmaxyx (stdscr))]
-         [height (min height (car size))]
-         [width (min width (cadr size))]
          [y (or y (quotient (- (car size) height) 2))]
-         [x (or x (quotient (- (cadr size) width) 2))]
-         [win (newwin height width y x #:panel #t)]
+         [x (or x (quotient (- (cadr size) width) 2))])
+    (if (or (< y 0) (< x 0)
+            (> (+ y height) (car size)) (> (+ x width) (cadr size)))
+        #f
+        (let* ([win (newwin height width y x #:panel #t)]
          [sub (derwin win (- height 2) (- width 2) 1 1)]
          [normal (color-indices-get-color-pair-index text-color bg-color)]
          [ncurses-fields
@@ -163,11 +165,12 @@ and X."
     (let ([result
            (let loop ()
              (let ([c ((%read-key) win)])
-               (message! HINT)
+               (unless (eqv? c KEY_RESIZE) (message! HINT))
                (cond
                 ;; Escape, or no input at all, as when the terminal
                 ;; has gone, cancels.
                 [(or (not c) (eqv? c #\esc)) #f]
+                [(eqv? c KEY_RESIZE) 'resize]
                 [(or (eqv? c KEY_ENTER) (eqv? c #\newline) (eqv? c #\return))
                  (if (last-field?)
                      (if (eqv? (request! REQ_VALIDATION) E_OK)
@@ -207,4 +210,6 @@ and X."
       (panels-for-each touchwin)
       (update-panels)
       (doupdate)
-      result)))
+      (if (eq? result 'resize)
+          (begin (ungetch KEY_RESIZE) #f)
+          result))))))

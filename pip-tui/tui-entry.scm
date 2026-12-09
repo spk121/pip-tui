@@ -81,7 +81,19 @@ values, such as #:prompt \"> \" #:text \"\" #:max-length 20."
          properties))
 
 (define-widget-property prompt tui-entry-prompt tui-entry-set-prompt!)
-(define-widget-property max-length tui-entry-max-length tui-entry-set-max-length!)
+
+(define (tui-entry-max-length E)
+  (slot-ref E 'max-length))
+
+(define (tui-entry-set-max-length! E max)
+  (slot-set! E 'max-length max)
+  (let* ([text (slot-ref E 'text)]
+         [len (if max (min max (string-length text)) (string-length text))])
+    (slot-set! E 'text (substring text 0 len))
+    (slot-set! E 'cursor (min (slot-ref E 'cursor) len))
+    (slot-set! E 'scroll (min (slot-ref E 'scroll) len)))
+  (widget-prepare! E)
+  (widget-render! E))
 
 (define (tui-entry-text E)
   (slot-ref E 'text))

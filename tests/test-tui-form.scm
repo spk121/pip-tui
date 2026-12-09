@@ -95,4 +95,24 @@
     (test-equal "the screen under the form is drawn again afterwards"
       '("Under the form" "still here") (map screen-line '(4 5)))))
 
+(with-test-screen (12 20)
+  (let ([label (tui-label-new 0 0 1 20 #:text "Still here")])
+    (screen-refresh!)
+    (test-equal "an undersized screen cancels before opening the form" #f
+      (run-form '((name "Name" 20))))
+    (test-equal "the screen remains intact" "Still here" (screen-line 0))))
+
+(with-test-screen (5 40)
+  (test-equal "an insufficient height cancels the form" #f
+    (run-form '((name "Name" 10)))))
+
+(with-test-screen (12 40)
+  (test-equal "an explicitly positioned form must fit" #f
+    (run-form '((name "Name" 10)) #:x 15)))
+
+(with-test-screen (12 40)
+  (feed KEY_RESIZE)
+  (test-equal "resizing cancels the form" #f (run-form '((name "Name" 10))))
+  (test-equal "the resize reaches the main loop" KEY_RESIZE (getch (stdscr))))
+
 (test-end "tui-form")

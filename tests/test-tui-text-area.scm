@@ -59,6 +59,18 @@
     (test-equal "without buttons, the text has all the lines"
       '("one" "two" "") (region 0 0 3 10))))
 
+(with-test-screen (10 30)
+  (let ([a (tui-text-area-new 0 0 5 12 #:border-type 'border-light)])
+    (test-equal "buttons are clipped inside a narrow border"
+      '("│[ OK ]  […│" "└──────────┘") (region 3 0 2 12))
+    (move-mouse a 3 10)
+    (test-equal "the visible clipped button is hit" 1 (tui-text-area-hover a))
+    (move-mouse a 3 11)
+    (test-equal "the border is not part of the button" #f (tui-text-area-hover a))
+    (take-symbolic-actions!)
+    (click a 3 10)
+    (test-equal "clicking the clipped button cancels" '("") (actions 'text-area-cancel))))
+
 (test-error "more than two buttons is an error" #t
   (with-test-screen (10 30)
     (tui-text-area-new 0 0 3 10 #:buttons '("A" "B" "C"))))
@@ -131,6 +143,15 @@
     (tui-text-area-set-cursor! a 1 22)
     (test-equal "long lines scroll sideways, all together"
       '("" "er line") (region 0 0 2 8))))
+
+(with-test-screen (10 30)
+  (let ([a (tui-text-area-new 0 0 2 4 #:buttons '() #:text "日ab\n1234")])
+    (tui-text-area-set-cursor! a 1 4)
+    (test-equal "a partly scrolled wide character leaves its remaining cell blank"
+      " ab " (car (screen-region 0 0 1 4)))
+    (click a 0 1)
+    (test-equal "the displayed character agrees with mouse hit testing" '(0 1)
+      (tui-text-area-cursor a))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; The cursor, buttons and focus

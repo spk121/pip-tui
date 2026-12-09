@@ -177,13 +177,16 @@ panel: centred, two columns apart."
          [widths (map button-text-width (slot-ref A 'buttons))]
          [gap 2]
          [total (+ (apply + widths) (* gap (max 0 (1- (length widths)))))]
+         [end (+ (coords-get-start-x c) (coords-get-width c))]
          [x0 (+ (coords-get-start-x c)
                 (max 0 (quotient (- (coords-get-width c) total) 2)))])
     (let loop ([widths widths] [x x0] [acc '()])
       (if (null? widths)
           (reverse acc)
-          (loop (cdr widths) (+ x (car widths) gap)
-                (cons (list x (car widths)) acc))))))
+          (let* ([x (min x end)]
+                 [width (min (car widths) (- end x))])
+            (loop (cdr widths) (+ x width gap)
+                  (cons (list x width) acc)))))))
 
 (define (column-of line i)
   "The column at which character I of LINE starts."
@@ -215,7 +218,7 @@ column, relative to LEFT, where they start."
          [start (if (negative? offset)
                     (min (1+ start) (string-length line))
                     start)]
-         [offset (max 0 offset)])
+         [offset (max 0 (- (column-of line start) left))])
     (let loop ([i start] [x offset])
       (if (>= i (string-length line))
           (values (substring line start i) offset)
