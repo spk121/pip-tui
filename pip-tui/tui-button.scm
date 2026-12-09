@@ -75,8 +75,17 @@ values, such as #:border-type 'border-light."
 ;; Drawing, shared with the dialog
 
 (define (button-text label)
-  "The text drawn for a button labelled LABEL."
-  (string-append "[ " label " ]"))
+  "The text drawn for a button labelled LABEL, on one line: line breaks
+and tabs become spaces, and other control characters are shown as
+glyphs, so that they cannot move the cursor."
+  (string-append "[ "
+                 (string-replace-controls-and-pua
+                  (string-map (lambda (c)
+                                (if (char-set-contains? char-set:whitespace c)
+                                    #\space
+                                    c))
+                              label))
+                 " ]"))
 
 (define (button-text-width label)
   (string-width (button-text label)))

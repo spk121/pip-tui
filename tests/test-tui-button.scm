@@ -93,4 +93,9 @@
   (let ([b (tui-button-new 0 0 1 12 "OK" #:horizontal-alignment 'left)])
     (test-equal "the label can be at the left" "[ OK ]" (car (region 0 0 1 12)))))
 
+(with-test-screen (10 30)
+  (let ([b (tui-button-new 0 0 2 16 "One\nTwo\tX\x07")])
+    (test-equal "line breaks, tabs and other controls cannot move the cursor"
+      '(" [ One Two X␇ ]" "") (region 0 0 2 16))))
+
 (test-end "tui-button")
