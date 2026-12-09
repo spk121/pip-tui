@@ -419,7 +419,9 @@ the notebook used it."
 
 (define-method (widget-handle-event (nb <tui-notebook>) event)
   (cond
-   [(widget-hidden? nb) #f]
+   ;; A hidden notebook still gets resize and symbolic events, so that
+   ;; it follows its layout while hidden.
+   [(and (widget-hidden? nb) (or (kbd-event? event) (mouse-event? event))) #f]
    [(kbd-event? event) (handle-key nb (event-get-data event))]
    [(mouse-event? event) (handle-mouse nb (event-get-data event))]
    [else (next-method)]))

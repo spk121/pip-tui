@@ -93,6 +93,16 @@ time."
     (test-equal "line-color colours the line" COLOR_INDEX_PIPGREEN4 (car (screen-colors 1 0)))
     (test-equal "and the box" COLOR_INDEX_PIPGREEN4 (car (screen-colors 0 3)))))
 
+(with-test-screen (10 40)
+  (let* ([width 40]
+         [nb (tui-notebook-new 0 0 1 1 '("One" "Two")
+                               #:layout (lambda (lines cols) (list (- lines 3) 0 3 width)))])
+    (widget-hide! nb)
+    (set! width 30)
+    (widget-handle-event nb (resize-event-new '()))
+    (test-equal "a hidden notebook still follows its layout" '((7 0) (3 30))
+      (list (widget-position nb) (widget-size nb)))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Pages
 
