@@ -106,7 +106,10 @@ before Phase 1.
        to add, remove, enable and disable entries; keyboard focus and
        mouse.  Drawn directly rather than with the ncurses menu
        library, which cannot scroll sideways or draw the markers.
-2. [ ] Alphabetized List Menu (List Menu with sorting on).
+2. [x] Alphabetized List Menu: the List Menu's `#:alphabetical?`
+       option, with `tui-alphabetical-list-menu-new` as a shorthand.
+       `#:collation` picks the current locale's order, a named
+       locale's, or Unicode code point order.
 3. [ ] Description Menu: item and short description on one line.
 4. [ ] Info Menu: list on the left, wrapped long description of the
        selected item on the right (reuses Label).

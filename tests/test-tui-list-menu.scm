@@ -2,6 +2,7 @@
 
 (use-modules (srfi srfi-1)
              (srfi srfi-64)
+             (ice-9 i18n)
              (ncurses curses)
              (tests screen)
              (pip-tui pip-color-names)
@@ -219,5 +220,90 @@
     (press amap KEY_DOWN)
     (test-equal "keys now go to the other menu" '(1 1)
       (list (tui-list-menu-current m1) (tui-list-menu-current m2)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Alphabetical order
+
+(define words '("banana" "Apple" "öl" "zebra" "olive" "apple"))
+
+(with-test-screen (12 30)
+  (let ([m (tui-alphabetical-list-menu-new 0 0 8 10 words
+                                           #:collation 'codepoint)])
+    (test-equal "the shorthand makes an alphabetical menu"
+      #t (tui-list-menu-alphabetical? m))
+    (test-equal "code point order"
+      '("Apple" "apple" "banana" "olive" "zebra" "öl")
+      (tui-list-menu-labels m))
+    (test-equal "drawn in that order"
+      '("Apple" "apple" "banana" "olive" "zebra" "öl" "" "")
+      (map string-trim-right (screen-region 0 0 8 10)))
+    (tui-list-menu-set-current! m "olive")
+    (tui-list-menu-append! m "cherry")
+    (test-equal "an added entry goes in its place"
+      '("Apple" "apple" "banana" "cherry" "olive" "zebra" "öl")
+      (tui-list-menu-labels m))
+    (test-equal "the cursor stays on its entry" "olive"
+      (tui-list-menu-current-label m))
+    (tui-list-menu-insert! m "Zulu" 0)
+    (test-equal "an index given to insert! is ignored"
+      '("Apple" "Zulu" "apple" "banana" "cherry" "olive" "zebra" "öl")
+      (tui-list-menu-labels m))
+    (tui-list-menu-remove! m "banana")
+    (test-equal "removing keeps the order"
+      '("Apple" "Zulu" "apple" "cherry" "olive" "zebra" "öl")
+      (tui-list-menu-labels m))
+    (test-equal "the cursor still on its entry" "olive"
+      (tui-list-menu-current-label m))))
+
+(with-test-screen (12 30)
+  (let ([m (tui-alphabetical-list-menu-new 0 0 5 10
+                                           '(("b" #:data 1) "a" ("b" #:data 2))
+                                           #:collation 'codepoint)])
+    (tui-list-menu-append! m '("b" #:data 3))
+    (test-equal "equal labels stay in the order they were added"
+      '(#f 1 2 3)
+      (map (lambda (i) (tui-list-menu-data m i)) (iota 4)))))
+
+(with-test-screen (12 30)
+  (let ([m (tui-list-menu-new 0 0 8 10 '("c" "a" "b") #:collation 'codepoint)])
+    (test-equal "not alphabetical by default" '("c" "a" "b") (tui-list-menu-labels m))
+    (tui-list-menu-set-current! m "b")
+    (tui-list-menu-set-alphabetical! m #t)
+    (test-equal "turning it on sorts" '("a" "b" "c") (tui-list-menu-labels m))
+    (test-equal "and the cursor follows its entry" "b"
+      (tui-list-menu-current-label m))
+    (tui-list-menu-set-alphabetical! m #f)
+    (tui-list-menu-insert! m "d" 0)
+    (test-equal "turning it off keeps the order, and insert! takes an index"
+      '("d" "a" "b" "c") (tui-list-menu-labels m))
+    (test-error "a bad collation is refused" #t
+      (tui-list-menu-set-collation! m 'klingon))
+    (test-equal "and not kept" 'codepoint (tui-list-menu-collation m))
+    (test-error "a missing locale is refused" #t
+      (tui-list-menu-set-collation! m "xx_XX.UTF-8"))))
+
+;; Swedish files ö after z; German files it with o.  These tests need
+;; the sv_SE.UTF-8 and de_DE.UTF-8 locales, and are skipped without
+;; them.
+(define (have-locale? name)
+  (false-if-exception (make-locale (list LC_COLLATE LC_CTYPE) name)))
+
+(define (test-locale-order name expected)
+  (with-test-screen (12 30)
+    (unless (have-locale? name)
+      (test-skip 2))
+    (test-equal (string-append name " order by name") expected
+      (false-if-exception
+       (tui-list-menu-labels
+        (tui-alphabetical-list-menu-new 0 0 8 10 words #:collation name))))
+    (test-equal (string-append name " order by locale object") expected
+      (false-if-exception
+       (tui-list-menu-labels
+        (tui-alphabetical-list-menu-new
+         0 12 8 10 words
+         #:collation (make-locale (list LC_COLLATE LC_CTYPE) name)))))))
+
+(test-locale-order "sv_SE.UTF-8" '("apple" "Apple" "banana" "olive" "zebra" "öl"))
+(test-locale-order "de_DE.UTF-8" '("apple" "Apple" "banana" "öl" "olive" "zebra"))
 
 (test-end "tui-list-menu")

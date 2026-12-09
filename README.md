@@ -71,7 +71,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `tui-focus-demo.scm` | Two terminals and a menubar: Tab / Shift-Tab focus, resizing |
 | `tui-label-demo.scm` | Labels and a progress bar |
 | `tui-progress-bar-demo.scm` | Animated progress bars |
-| `tui-list-menu-demo.scm` | Two list menus with disabled entries, scrolling, focus and mouse; add, remove, disable and enable entries |
+| `tui-list-menu-demo.scm` | Two list menus, one alphabetical, with disabled entries, scrolling, focus and mouse; add, remove, disable and enable entries |
 | `tui-menubar-demo.scm` | Menubar hotkeys (`x`, `y`, `z`, `f`, `b`) |
 | `tui-terminal-demo.scm` | Text revealed one character at a time, then links to choose with ↑ / ↓ / Enter |
 | `tui-label-resize.scm` | Labels being resized |
@@ -157,7 +157,7 @@ both.
       in one line, that associates keys with actions
 - [x] List Menu: (list) a scrolling list of elements, where one can be
       selected.
-- [ ] Alphabetized List Menu: (list) a scrolling list of elements,
+- [x] Alphabetized List Menu: (list) a scrolling list of elements,
       where one can be selected.
 - [ ] Description Menu: (alist) a scrolling list of elements and short
       descriptions.  The short descriptions are on the same line as

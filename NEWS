@@ -7,6 +7,9 @@ pip-tui NEWS                                              -*- outline -*-
   list scrolls up and down and, for wide entries, sideways.  It works
   with the keyboard focus and the mouse.  See
   examples/tui-list-menu-demo.scm.
+- List menus can keep their entries in alphabetical order, by the
+  current locale, a named locale or Unicode code points:
+  #:alphabetical? and #:collation, or tui-alphabetical-list-menu-new.
 - A widget that is clicked can ask for the keyboard focus with the
   symbolic action (focus-request . WIDGET).
 

@@ -8,7 +8,9 @@
 ;;   d  disable the current entry  e  enable every entry
 ;;   q  quit
 ;;
-;; The label shows the last entry chosen.
+;; The right-hand menu keeps its entries in alphabetical order, so
+;; entries added to it go in their place.  The label shows the last
+;; entry chosen.
 
 (use-modules (ncurses curses)
              (pip-tui pip-color-names)
@@ -45,7 +47,7 @@
                      #:focus-border-color COLOR_INDEX_PIPLIGHTGREEN1))
 
 (define quests
-  (tui-list-menu-new 0 0 1 1
+  (tui-alphabetical-list-menu-new 0 0 1 1
                      '("Out of the Fire" "Reunions" "Dangerous Minds"
                        ("The Molecular Level" #:disabled #t) "Nuclear Family")
                      #:layout (lambda (lines cols)

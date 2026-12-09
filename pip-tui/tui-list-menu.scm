@@ -43,6 +43,26 @@
 ;;; Procedures that take an entry REF accept either its index, counting
 ;;; from 0, or its label, which means the first entry with that label.
 
+;;; Alphabetical order
+;;;
+;;; With #:alphabetical? #t the entries are kept sorted by label, also
+;;; as entries are added; an index given to tui-list-menu-insert! is
+;;; ignored.  tui-alphabetical-list-menu-new makes such a menu.  The
+;;; order depends on #:collation:
+;;;
+;;;   'locale        the rules of the program's current locale, as set
+;;;                  by setlocale (the default)
+;;;   'codepoint     Unicode code point order, the same in every locale:
+;;;                  all capitals before all small letters, and accented
+;;;                  letters after Z
+;;;   "sv_SE.UTF-8"  the rules of a named locale, which must be
+;;;                  installed
+;;;   a locale       a locale object from make-locale, which must
+;;;                  include LC_CTYPE as well as LC_COLLATE
+;;;
+;;; Entries whose labels compare equal stay in the order they were
+;;; added.
+
 ;;; Properties, in addition to those of <tui-widget>:
 ;;;
 ;;; disabled-color             xterm colour index of disabled entries
@@ -50,10 +70,14 @@
 ;;;                            highlight while the menu does not have
 ;;;                            the focus, or #f to keep text-color
 ;;; scroll-step                columns moved by Left and Right
+;;; alphabetical?              #t to keep the entries in alphabetical
+;;;                            order
+;;; collation                  the alphabetical order; see above
 
 (define-module (pip-tui tui-list-menu)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
+  #:use-module (ice-9 i18n)
   #:use-module (oop goops)
   #:use-module (ncurses curses)
   #:use-module (ncurses panel)
@@ -68,6 +92,7 @@
   #:export (<tui-list-menu>
             tui-list-menu?
             tui-list-menu-new
+            tui-alphabetical-list-menu-new
 
             tui-list-menu-length
             tui-list-menu-labels
@@ -91,7 +116,11 @@
             tui-list-menu-unfocused-highlight-color
             tui-list-menu-set-unfocused-highlight-color!
             tui-list-menu-scroll-step
-            tui-list-menu-set-scroll-step!))
+            tui-list-menu-set-scroll-step!
+            tui-list-menu-alphabetical?
+            tui-list-menu-set-alphabetical!
+            tui-list-menu-collation
+            tui-list-menu-set-collation!))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Entries
@@ -135,7 +164,9 @@
                   #:init-value COLOR_INDEX_PIPGREEN5)
   (unfocused-highlight-color #:init-keyword #:unfocused-highlight-color
                              #:init-value #f)
-  (scroll-step #:init-keyword #:scroll-step #:init-value 4))
+  (scroll-step #:init-keyword #:scroll-step #:init-value 4)
+  (alphabetical #:init-keyword #:alphabetical? #:init-value #f)
+  (collation #:init-keyword #:collation #:init-value 'locale))
 
 (define (tui-list-menu? x)
   (is-a? x <tui-list-menu>))
@@ -149,6 +180,12 @@ keywords and values, such as #:border-type 'border-light."
                   properties)])
     (tui-list-menu-set-entries! M entries)
     M))
+
+(define (tui-alphabetical-list-menu-new y x height width entries . properties)
+  "Create a list menu, as tui-list-menu-new does, that keeps its entries
+in alphabetical order.  PROPERTIES may include #:collation."
+  (apply tui-list-menu-new y x height width entries
+         #:alphabetical? #t properties))
 
 (define-widget-property disabled-color
   tui-list-menu-disabled-color tui-list-menu-set-disabled-color!)
@@ -211,6 +248,68 @@ the menu is empty."
   (and (current M) (entry-label (list-ref (entries M) (current M)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Alphabetical order
+
+(define (collation->less collation)
+  "Return a procedure that compares two strings in the order COLLATION
+names."
+  (cond
+   [(eq? collation 'codepoint) string<?]
+   [(eq? collation 'locale) string-locale<?]
+   [(string? collation)
+    ;; The locale's character set is needed too, to read the strings.
+    (let ([loc (make-locale (list LC_COLLATE LC_CTYPE) collation)])
+      (lambda (a b) (string-locale<? a b loc)))]
+   [(locale? collation)
+    (lambda (a b) (string-locale<? a b collation))]
+   [else
+    (error "tui-list-menu: bad collation" collation)]))
+
+(define (sort-entries M lst)
+  "Return LST sorted by label if the menu M is alphabetical."
+  (if (slot-ref M 'alphabetical)
+      (let ([less (collation->less (slot-ref M 'collation))])
+        (stable-sort lst (lambda (a b) (less (entry-label a) (entry-label b)))))
+      lst))
+
+(define (current-entry M)
+  (and (current M) (list-ref (entries M) (current M))))
+
+(define (replace-entries! M lst)
+  "Set the entries of the menu M to LST, sorted if the menu is
+alphabetical, keeping the cursor on the entry it was on if that entry
+is still there, then draw the menu."
+  (let ([e (current-entry M)]
+        [lst (sort-entries M lst)])
+    (slot-set! M 'entries lst)
+    (when e
+      (slot-set! M 'current (or (list-index (lambda (x) (eq? x e)) lst)
+                                (current M))))
+    (update! M)))
+
+(define (tui-list-menu-alphabetical? M)
+  "Return #t if the list menu M keeps its entries in alphabetical order."
+  (slot-ref M 'alphabetical))
+
+(define (tui-list-menu-set-alphabetical! M on)
+  "Keep the entries of the list menu M in alphabetical order if ON is
+true.  Turning it off leaves the entries in their current order."
+  (slot-set! M 'alphabetical (and on #t))
+  (replace-entries! M (entries M)))
+
+(define (tui-list-menu-collation M)
+  "Return the collation of the list menu M."
+  (slot-ref M 'collation))
+
+(define (tui-list-menu-set-collation! M collation)
+  "Set the alphabetical order of the list menu M to COLLATION: 'locale,
+'codepoint, a locale name or a locale object."
+  ;; Check it before keeping it.
+  (collation->less collation)
+  (slot-set! M 'collation collation)
+  (replace-entries! M (entries M)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Changing entries
 
 (define (first-enabled lst)
@@ -245,7 +344,7 @@ that it is shown, then draw the menu."
 (define (tui-list-menu-set-entries! M lst)
   "Replace the entries of the list menu M with LST, and put the cursor
 on the first enabled entry."
-  (let ([es (map ->entry lst)])
+  (let ([es (sort-entries M (map ->entry lst))])
     (slot-set! M 'entries es)
     (slot-set! M 'current (and (pair? es) (or (first-enabled es) 0)))
     (slot-set! M 'top 0)
@@ -255,17 +354,13 @@ on the first enabled entry."
 (define* (tui-list-menu-insert! M entry #:optional index)
   "Insert ENTRY, a string or a list of a string and keywords, into the
 list menu M before the entry at INDEX, or at the end if INDEX is not
-given."
+given.  In an alphabetical menu, the entry goes in its alphabetical
+place instead.  The cursor stays on the entry it was on."
   (let* ([n (tui-list-menu-length M)]
-         [i (if index (max 0 (min index n)) n)]
-         [c (current M)])
-    (slot-set! M 'entries (append (take (entries M) i)
-                                  (list (->entry entry))
-                                  (drop (entries M) i)))
-    ;; The cursor stays on the same entry.
-    (when (and c (>= c i))
-      (slot-set! M 'current (1+ c)))
-    (update! M)))
+         [i (if index (max 0 (min index n)) n)])
+    (replace-entries! M (append (take (entries M) i)
+                                (list (->entry entry))
+                                (drop (entries M) i)))))
 
 (define (tui-list-menu-append! M entry)
   "Add ENTRY, a string or a list of a string and keywords, to the end
