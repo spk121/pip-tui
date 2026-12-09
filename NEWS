@@ -16,6 +16,9 @@ pip-tui NEWS                                              -*- outline -*-
   tui-info-menu-new.  See examples/tui-info-menu-demo.scm.
 - A widget that is clicked can ask for the keyboard focus with the
   symbolic action (focus-request . WIDGET).
+- New widget: tui-button, pressed with Enter, Space or a click, and
+  highlighted while it has the focus or the mouse pointer is over it.
+  It sends (button-press LABEL BUTTON).
 
 - Audio is optional.  `make' builds (pip-tui pulseaudio) and, when
   libpulse is installed, its extension; `make audio' builds only those.
