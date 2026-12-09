@@ -16,6 +16,7 @@
   #:use-module (ncurses curses)
   #:use-module (ncurses panel)
   #:use-module (pip-tui event)
+  #:use-module (pip-tui pip-colors)
   #:use-module (pip-tui action-map)
   #:use-module (pip-tui tui-widget)
   #:export (call-with-test-screen
@@ -49,6 +50,7 @@ Return what PROC returns."
         (setenv "COLUMNS" (number->string cols))
         (set! scr (newterm "xterm-256color" out in))
         (start-color!)
+        (color-pairs-reset!)
         ;; Forget symbolic actions left over from earlier tests.
         (take-symbolic-actions!))
       proc
