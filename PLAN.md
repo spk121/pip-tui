@@ -124,11 +124,38 @@ before Phase 1.
        labels on a line at the bottom or top of the screen, the current
        one boxed or in bold; shows the widgets of the chosen page and
        hides the rest, and keeps the keyboard focus of each page.
-7. [ ] Text Entry: multi-line editing with OK / Cancel.
-8. [ ] Form: built from a simple Scheme description of the fields on
-       the ncurses form library, returning the values as an alist.
-9. [ ] Demo shell: one Pip-Boy-style app using Notebook, Menu Bar,
-       lists, Label and Progress Bar.
+7. [x] Text Entry: one-line (`tui-entry.scm`), submitting on Enter,
+       and multi-line (`tui-text-area.scm`) with OK / Cancel.
+8. [x] Form (`tui-form.scm`): built from a simple Scheme description
+       of the fields on the ncurses form library, returning the values
+       as an alist.
+9. [x] Demo shell (`examples/pip-boy-demo.scm`): one Pip-Boy-style
+       app using Notebook, Menu Bar, lists, Label and Progress Bar,
+       and the Dialog, Text Entry and Form as well.
+
+### Status of Phase 2
+
+Phase 2 is complete; it ends at version 0.1.1.
+
+- Every widget is a `<tui-widget>` subclass with a `tui-...-new`
+  constructor taking `y x height width` and keyword properties, and
+  reports what the user does as a symbolic event, such as
+  `(list-menu-select INDEX LABEL MENU)` or `(button-press LABEL
+  BUTTON)`; each module's header lists its keys and events.
+- The Form is the exception: `tui-form-run` sets the main loop aside,
+  reads the keyboard itself until the form is submitted or cancelled,
+  and returns the values.  Forms are expected to be rare.
+- Dialogs are made modal with `tui-dialog-open!`, and a notebook keeps
+  the keyboard focus of each page with `tui-notebook-attach!`.
+- Each widget has screen tests (`tests/screen.scm` runs ncurses on a
+  screen made with `newterm`); `make check` runs 19 test files.  Each
+  has a demo in `examples/`, and `pip-boy-demo.scm` uses them all.
+- The work turned up bugs in guile-ncurses, fixed in 3.2, which
+  pip-tui now needs: `ungetch` turned key codes into characters,
+  `set-field-type!` refused `TYPE_INTEGER`, and a field freed after
+  its screen was deleted crashed.
+- Not done, and left to Phase 4: the sounds of buttons, dialogs and
+  the terminal.
 
 ## Phase 3: Support libraries that are not multimedia
 
@@ -240,11 +267,11 @@ audio alone.
 Phase 0 is complete. Building and testing:
 
 ```sh
-make            # core + TUI modules (TUI needs guile-ncurses 3.x)
+make            # core + TUI modules (TUI needs guile-ncurses 3.2)
 make core       # only the modules that do not need guile-ncurses
 make media      # PNG and PulseAudio extensions and modules
 make image      # image renderer (needs tui and media)
-make check      # unit tests (need only `make core`)
+make check      # unit tests; `make check-core` needs only `make core`
 ./uninstalled-env guile examples/tui-label-demo.scm
 ```
 
@@ -291,15 +318,14 @@ Bugs fixed during the Phase 0 port:
 - `pulseaudio-demo` used an action API that predated the current one;
   rewritten on `action-map-add-action!`.
 
-Notes for building guile-ncurses 3.1 from git:
-- `configure.ac` asks for Autoconf 2.73; Ubuntu 24.04 has 2.71, which
+Notes for building guile-ncurses 3.1 from git, both fixed in 3.2:
+- `configure.ac` asked for Autoconf 2.73; Ubuntu 24.04 has 2.71, which
   works if `AC_PREREQ` is lowered.
-- Do not pass `--with-ncursesw`: `AC_ARG_WITH` sets
-  `with_ncursesw=no` whenever the option is given at all, so it builds
-  against narrow `libncurses` and every box-drawing and block character
-  prints as `M-b~V~H`. Leave the option out and configure finds
-  ncursesw by itself.
-- The demos need a UTF-8 locale (e.g. `LC_ALL=C.UTF-8`).
+- `--with-ncursesw` set `with_ncursesw=no` whenever the option was
+  given at all, so it built against narrow `libncurses` and every
+  box-drawing and block character printed as `M-b~V~H`.
+
+The demos need a UTF-8 locale (e.g. `LC_ALL=C.UTF-8`).
 
 ## Decided: guile-ncurses, not SDL
 
@@ -311,5 +337,6 @@ a terminal gets close enough with box-drawing characters, quadrant or
 Braille block art, and 256-colour greens.
 
 So widgets are written directly on guile-ncurses, with no backend
-abstraction layer. List Menu and Form use the ncurses menu and form
-libraries, drawing extras such as the ↑/↓ overflow markers themselves.
+abstraction layer. The Form uses the ncurses form library; the List
+Menu draws itself, since the ncurses menu library can neither scroll
+sideways nor draw the ↑/↓ overflow markers.

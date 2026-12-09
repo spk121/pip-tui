@@ -78,12 +78,6 @@ void audio_model_add_tone(int channel, double start_time,
                           int waveform)
 {
     size_t length;
-
-    struct timespec tp;
-    clock_gettime(CLOCK_REALTIME, &tp);
-    double now = (double) tp.tv_sec + (double) tp.tv_nsec * 1e-9;
-
-    double time_since_last_update = now - am_update_time;
     double delta_t;
 
     if (start_time == 0.0)
@@ -423,30 +417,17 @@ SCM pulse_sample_rate;
 void pulse_initialize_audio_step_2(pa_context *context);
 
 
-static bool
-is_valid_pa_context_state_t (pa_context_state_t c)
-{
-  return (c == PA_CONTEXT_UNCONNECTED
-        || c == PA_CONTEXT_CONNECTING
-        || c == PA_CONTEXT_AUTHORIZING
-        || c == PA_CONTEXT_SETTING_NAME
-        || c == PA_CONTEXT_READY
-        || c == PA_CONTEXT_FAILED
-      || c == PA_CONTEXT_TERMINATED);
-}
-
 void
 xpa_context_connect_to_default_server (pa_context *c)
 {
   assert (c != NULL);
 
-  int ret;
-  ret = pa_context_connect (c,
+  /* A failure shows up as the context's state, which the main loop
+     checks.  */
+  pa_context_connect (c,
                 (const char *) NULL,
                 PA_CONTEXT_NOFLAGS,
                 (const pa_spawn_api *) NULL);
-  /* if (ret != 0) */
-  /*   g_critical ("pa_context_connect failed"); */
 }
 
 pa_context_state_t
@@ -455,7 +436,6 @@ xpa_context_get_state (pa_context *c)
   pa_context_state_t s;
   assert (c != NULL);
   s = pa_context_get_state (c);
-  /* g_return_val_if_fail (is_valid_pa_context_state_t (s), s); */
   return s;
 }
 
@@ -616,10 +596,7 @@ xpa_stream_write (pa_stream *p, const void *data, size_t nbytes)
   /* g_return_if_fail (data != NULL); */
   /* g_return_if_fail (nbytes > 0); */
 
-  int ret;
-  ret = pa_stream_write (p, data, nbytes, NULL, 0, PA_SEEK_RELATIVE);
-  /* if (ret != 0) */
-  /*   g_critical ("pa_stream_write failed"); */
+  pa_stream_write (p, data, nbytes, NULL, 0, PA_SEEK_RELATIVE);
 }
 
 
@@ -688,7 +665,6 @@ void pulse_initialize_audio_step_1()
 {
   pa_mainloop_api *vtable = NULL;
   pa_proplist *main_proplist = NULL;
-  pa_channel_map channel_map;
 
   pulse.loop = pa_mainloop_new ();
   vtable = xpa_mainloop_get_api(pulse.loop);
@@ -766,13 +742,6 @@ void pulse_initialize_audio_step_2(pa_context *context)
   if (!pa_channel_map_compatible(&channel_map, &sample_specification))
     abort();
     // g_error("Channel map doesn't match sample specification");
-
-  {
-    char tss[100], tcm[100];
-    /* g_debug("Opening a stream with sample specification '%s' and channel map '%s'.", */
-    /*      pa_sample_spec_snprint(tss, sizeof(tss), &sample_specification), */
-    /*      pa_channel_map_snprint(tcm, sizeof(tcm), &channel_map)); */
-  }
 
   /* STREAM: Group everything together as a stream */
   // g_assert (pulse.context == context);

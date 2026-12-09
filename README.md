@@ -1,8 +1,9 @@
 # pip-tui
 
 This project is pre-alpha: the API will change and it is not ready for
-use in other programs. Version 0.1.0 marks the end of Phase 1 of
-[PLAN.md](PLAN.md); see [NEWS](NEWS) for what changed.
+use in other programs. Version 0.1.1 marks the end of Phase 2 of
+[PLAN.md](PLAN.md), the plain text widgets; see [NEWS](NEWS) for what
+changed.
 
 This project is some widgets for a text user interface inspired by the
 fictional computer from the Fallout video games, and a basic
@@ -16,8 +17,8 @@ and for how the framework works.
 ## Requirements
 
 * Guile 3.0
-* guile-ncurses 3.x, built against **ncursesw** (wide characters), for
-  the widgets. Not needed for `make core`.
+* guile-ncurses 3.2 or later, built against **ncursesw** (wide
+  characters), for the widgets. Not needed for `make core`.
 * libunistring and fribidi
 * libpulse, optional: without it, programs run without sound
 * libpng, only for `make media`
@@ -68,12 +69,14 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 
 | Example | Shows |
 | ------- | ----- |
+| `pip-boy-demo.scm` | A Pip-Boy-style app: notebook pages of menus, labels, progress bars, buttons, dialogs, a text entry and a text area, a status line, a menubar, and a form for the dweller's name |
 | `tui-focus-demo.scm` | Two terminals and a menubar: Tab / Shift-Tab focus, resizing |
 | `tui-label-demo.scm` | Labels and a progress bar |
 | `tui-progress-bar-demo.scm` | Animated progress bars |
 | `tui-list-menu-demo.scm` | Two list menus, one alphabetical, with disabled entries, scrolling, focus and mouse; add, remove, disable and enable entries |
 | `tui-info-menu-demo.scm` | A description menu and an info menu, with word-wrapped entries of different heights |
 | `tui-notebook-demo.scm` | A Pip-Boy-style notebook: pages of widgets chosen with tabs at the bottom or top, boxed or not; hover, per-page focus |
+| `tui-text-entry-demo.scm` | A one-line entry, a text area with Send and Cancel, and a form opened with a button |
 | `tui-dialog-demo.scm` | Buttons that open dialogs with two, one and no buttons; focus, hover, modal dialogs |
 | `tui-menubar-demo.scm` | Menubar hotkeys (`x`, `y`, `z`, `f`, `b`) |
 | `tui-terminal-demo.scm` | Text revealed one character at a time, then links to choose with ↑ / ↓ / Enter |
@@ -84,9 +87,10 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `pulseaudio-demo.scm` | Typing clicks (silent without libpulse or a sound server) |
 
 The progress bar and label-resize demos end by themselves. The menubar,
-terminal and PulseAudio demos end when you choose something, and the
-focus, list menu and info menu demos on `q`. The others end on a keypress (the colour table on
-the second).
+terminal and PulseAudio demos end when you choose something, the text
+entry demo with its Quit button, and the Pip-Boy, focus, list menu,
+info menu, notebook and dialog demos on `q`. The others end on a
+keypress (the colour table on the second).
 
 ## Using the widgets
 
@@ -147,15 +151,17 @@ both.
       move/resize, layout on terminal resize
 
 ### Widget Containers
-- [ ] Notebook: a tabbed notebook container
+- [x] Notebook: pages of widgets chosen with tabs at the top or bottom
 
 ### Widgets
 - [x] Label: (string) auto wrapping text in a box
 - [x] Progress Bar: (string/number) a short text and a progress bar
 - [x] Terminal: (string) auto wrapping text that reveals itself one
       character at a time. Bracketed text are clickable links.
-- [ ] Message Dialog (string x3): wrapped, centered text in a frame,
-      with one or two buttons.
+- [x] Button: (string) pressed with Enter, Space or a click, highlighted on
+      hover and focus.
+- [x] Message Dialog (string x3): wrapped, centered text in a frame,
+      with zero, one or two buttons.
 - [x] Menu Bar: (alist key string) a small menu, arranged horizontally
       in one line, that associates keys with actions
 - [x] List Menu: (list) a scrolling list of elements, where one can be
@@ -167,8 +173,10 @@ both.
 - [x] Info Menu: (alist) a scrolling two-column list of keys and long
       values, word-wrapped, so that entries may take several lines.
 - [ ] Image: (u32 array) an Unicode-art rendering of an RGB32 array
-- [ ] Form: (?) a form with fillable fields
-- [ ] Text Entry: (?) a multi-line text entry widget
+- [x] Form: (list) a form with fillable fields, on the ncurses form
+      library, returning their values as an alist
+- [x] Text Entry: (string) a one-line entry that submits on Enter
+- [x] Text Area: (string) multi-line text editing with OK / Cancel
 
 ### Support Libraries
 - [ ] Streaming audio playback

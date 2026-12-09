@@ -1,7 +1,10 @@
 pip-tui NEWS                                              -*- outline -*-
 
-* Version 0.1.1
+* Version 0.1.1 (end of Phase 2; not an official release)
 
+- The widgets now need guile-ncurses 3.2 or later.
+- New demos: examples/pip-boy-demo.scm, a Pip-Boy-style app that uses
+  every widget, and examples/tui-text-entry-demo.scm.
 - New widget: tui-list-menu, a scrolling list of one-line entries.
   Entries can be disabled, added, removed, enabled and disabled; the
   list scrolls up and down and, for wide entries, sideways.  It works
@@ -19,6 +22,17 @@ pip-tui NEWS                                              -*- outline -*-
 - New widget: tui-button, pressed with Enter, Space or a click, and
   highlighted while it has the focus or the mouse pointer is over it.
   It sends (button-press LABEL BUTTON).
+- New widget: tui-entry, a one-line text entry with an optional
+  prompt, which scrolls sideways and submits on Enter.  It sends
+  (entry-change TEXT ENTRY) and (entry-submit TEXT ENTRY).
+- New widget: tui-text-area, multi-line text editing in which Enter
+  starts a new line, with up to two buttons, OK and Cancel by default.
+  It sends (text-area-submit TEXT AREA), (text-area-cancel TEXT AREA)
+  and (text-area-change TEXT AREA).
+- New procedure: tui-form-run, which puts the usual event handling on
+  hold to show a boxed ncurses form, built from a list of fields with
+  labels, defaults, types and password fields, and returns their text
+  as an alist, or #f if the form was cancelled.
 - New widget: tui-notebook, pages of widgets chosen with tabs: labels
   on a line along the bottom or top of the screen, the current one in
   a box or in bold, highlighted on hover.  It shows the widgets of the
