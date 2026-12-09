@@ -23,7 +23,10 @@
    highlights them. Clicking them selects.
 
    Returns the selected on-screen link, if any.
-** TODO big dialog
+** DONE big dialog
+   Implemented as tui-dialog, with tui-button for its buttons.  The
+   hover and click sounds wait for the effects loop (Phase 4).
+
    Param: text button-one-text button-two-text
 
    A block of text with one or two push-button choices.  Mousing over
@@ -41,7 +44,9 @@
    to choose that choice.
 
    Returns the selected element.
-** TODO tab frame
+** DONE tab frame
+   Implemented as tui-notebook, with the tabs at the top or bottom.
+
    Param: a list of tab names?
 
    This is a top-bar of tabs. Selecting a tab is supposed
@@ -90,14 +95,18 @@
    Draws the array with block drawing characters.
 
    No return value
-** TODO ncurses form
+** DONE ncurses form
+   Implemented as tui-form-run, which runs outside the main loop.
+
    Param: ?
 
    Somehow takes a simple scheme construct and automagically
    creates a form using the ncurses form library.
    
    Somehow returns the data in the form.
-** TODO text editor
+** DONE text editor
+   Implemented as tui-text-area, and tui-entry for one line.
+
    A text editing widget with a OK/Cancel
    buttons.
 ** TODO gps position

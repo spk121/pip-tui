@@ -1,8 +1,10 @@
 pip-tui NEWS                                              -*- outline -*-
 
-* Version 0.1.1
+* Version 0.1.1 (end of Phase 2; not an official release)
 
 - The widgets now need guile-ncurses 3.2 or later.
+- New demos: examples/pip-boy-demo.scm, a Pip-Boy-style app that uses
+  every widget, and examples/tui-text-entry-demo.scm.
 - New widget: tui-list-menu, a scrolling list of one-line entries.
   Entries can be disabled, added, removed, enabled and disabled; the
   list scrolls up and down and, for wide entries, sideways.  It works
