@@ -100,12 +100,12 @@
         "Rad-X    Raises radiation"
         "         resistance."
         "Jet"
-        "Mentats  Raises"
-        "         Intelligence and"
-        "         Perception for a"
-        "         while, at some"
+        "Mentats  Raises Intelligence"
+        "         and Perception for"
+        "         a while, at some"
         "         risk of addiction."
         "Water    Wet."
+        ""
         ""
         "")
       (region 0 0 14 28))
@@ -114,7 +114,7 @@
       (map (lambda (y) (screen-colors y 12)) '(0 2 3)))
     (tui-list-menu-set-value! m "Jet" "Speeds you up.")
     (test-equal "set-value! re-wraps"
-      '("Jet      Speeds you up." "Mentats  Raises")
+      '("Jet      Speeds you up." "Mentats  Raises Intelligence")
       (region 5 0 2 28))
     (tui-description-menu-set-wrap! m #f)
     (test-equal "turning off wrapping cuts values off instead"

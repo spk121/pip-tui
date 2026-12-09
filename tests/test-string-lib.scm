@@ -27,6 +27,15 @@
   (string-render "one two" 4 5 'right #f))
 (test-equal "render newline" '("ab" "cd")
   (string-render "ab\ncd" 4 10 'none #f))
+(test-equal "render: a line that fills the width exactly is kept"
+  '("three four" "five")
+  (string-render "three four five" 4 10 'none #f))
+(test-equal "render: a last line one column too wide is broken"
+  '("abcd" "efghij")
+  (string-render "abcd efghij" 4 10 'none #f))
+(test-equal "render: also before a newline"
+  '("abcd" "efghij" "xy")
+  (string-render "abcd efghij\nxy" 4 10 'none #f))
 
 (test-equal "find brace pairs" '((1 3) (6 8))
   (string-find-brace-pairs "a[b]cd[e]" #\[ #\]))

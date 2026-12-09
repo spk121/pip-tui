@@ -81,8 +81,25 @@ line break if the width of a line is not to exceed WIDTH cells."
     (bytevector->u8-list output-bv)))
   
 (define (string-split-at-line-breaks str width)
+  "Split STR into lines no wider than WIDTH cells, breaking at newlines
+and where the Unicode line-breaking rules allow.  Each line keeps the
+spaces it ends with."
   (assert-string str)
   (assert-exact-integer width)
+  ;; libunistring counts the space after the last word of a line as
+  ;; part of the line, so a line that fills WIDTH exactly would be
+  ;; broken one word early.  Break at one column more, which allows
+  ;; for that space, then break again, at WIDTH, any line that is still
+  ;; too wide without its trailing spaces: one that ends at a newline
+  ;; or at the end of STR.
+  (apply append
+         (map (lambda (line)
+                (if (> (string-width (string-trim-right line #\space)) width)
+                    (split-at-line-breaks line width)
+                    (list line)))
+              (split-at-line-breaks str (1+ width)))))
+
+(define (split-at-line-breaks str width)
   (let* ((p (string-width-linebreaks str width))
 	 (idx 0)
 	 (last-idx 0)
