@@ -160,8 +160,8 @@ called with the terminal when a hotspot is selected."
 (define-method (widget-draw (TT <tui-terminal>) coords-list)
   (let ([panel (%panel TT)]
         [text (%text TT)]
-        [n (inexact->exact (round (* TERMINAL_CHARACTERS_PER_SECOND
-                                     (- (now) (%draw-start-time TT)))))]
+        [n (max 0 (inexact->exact (round (* TERMINAL_CHARACTERS_PER_SECOND
+                                            (- (now) (%draw-start-time TT))))))]
         [nprev (%draw-last-update-count TT)]
         )
     (when (and (eq? (%state TT) 'drawing) (> n (%rendered-text-length TT)))
