@@ -100,9 +100,11 @@ void ae_loop_stop (ae_engine *e, int slot, int64_t fade);
 void ae_loop_volume (ae_engine *e, int slot, float gain, int64_t ramp);
 int ae_loop_playing (ae_engine *e, int slot);
 
-/* Music and voice play sources: a sound file, or a tune of the
-   chiptune generator (audio-chiptune.h).  The engine keeps a copy of
-   the path, or a reference to the tune.  START is the frame of the
+/* Music and voice play sources: a sound file, a tune of the chiptune
+   generator (audio-chiptune.h), or a command whose standard output is
+   raw frames: 32-bit floats in the machine's byte order, at AE_RATE, in
+   stereo.  The engine keeps a copy of the path or the command, or a
+   reference to the tune.  A command is killed when it is stopped.  START is the frame of the
    source to start at, at 48 kHz.  Each returns the id of what it
    starts, or 0.  */
 #ifndef AE_TUNE_TYPEDEF
@@ -110,8 +112,9 @@ int ae_loop_playing (ae_engine *e, int slot);
 typedef struct ae_tune ae_tune;
 #endif
 typedef struct {
-  const char *path;             /* if TUNE is NULL */
+  const char *path;             /* if TUNE and ARGV are NULL */
   ae_tune *tune;
+  char *const *argv;            /* NULL-terminated */
 } ae_source;
 int ae_player_play (ae_engine *e, ae_player_id p, const ae_source *src,
                     int64_t start, int64_t fade);

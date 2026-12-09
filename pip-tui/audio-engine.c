@@ -2,11 +2,18 @@
 
    See audio-engine.h for the threads and the lock.  */
 
+#define _GNU_SOURCE             /* pipe2 */
 #include "audio-engine.h"
 #include "audio-chiptune.h"
 
+#include <errno.h>
+#include <fcntl.h>
 #include <math.h>
 #include <pthread.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <samplerate.h>
 #include <sndfile.h>
 #include <stdatomic.h>
@@ -98,6 +105,12 @@ ramp_done_at (const ae_ramp *r, float value)
 typedef struct {
   int is_tune;
   ae_tune_reader tune;
+  int is_command;
+  pid_t pid;
+  int fd;                       /* the read end of the child's stdout */
+  unsigned char part[AE_CHANNELS * sizeof (float)]; /* a partial frame */
+  int npart;
+  int64_t skip;                 /* frames still to throw away */
   SNDFILE *sf;
   int channels;
   SRC_STATE *src;               /* NULL if the file is at 48 kHz */
@@ -127,6 +140,15 @@ dec_close (ae_decoder *d)
     {
       ae_tune_reader_close (&d->tune);
       d->is_tune = 0;
+      return;
+    }
+  if (d->is_command)
+    {
+      close (d->fd);
+      kill (d->pid, SIGKILL);
+      while (waitpid (d->pid, NULL, 0) < 0 && errno == EINTR)
+        ;
+      d->is_command = 0;
       return;
     }
   if (d->sf)
@@ -222,13 +244,90 @@ dec_open_tune (ae_decoder *d, ae_tune *t, int64_t start)
   ae_tune_reader_open (&d->tune, t, start);
 }
 
+extern char **environ;
+
+/* Run ARGV, whose standard output is raw frames: 32-bit floats in the
+   machine's byte order, at AE_RATE, in stereo.  Throw away its first
+   START frames.  */
+static int
+dec_open_command (ae_decoder *d, char *const *argv, int64_t start,
+                  char *err, size_t errlen)
+{
+  int fds[2];
+  posix_spawn_file_actions_t fa;
+  int e;
+
+  memset (d, 0, sizeof *d);
+  if (pipe2 (fds, O_CLOEXEC) < 0)
+    {
+      snprintf (err, errlen, "%s", strerror (errno));
+      return 0;
+    }
+  posix_spawn_file_actions_init (&fa);
+  posix_spawn_file_actions_adddup2 (&fa, fds[1], 1);
+  posix_spawn_file_actions_addopen (&fa, 0, "/dev/null", O_RDONLY, 0);
+  posix_spawn_file_actions_addopen (&fa, 2, "/dev/null", O_WRONLY, 0);
+  e = posix_spawnp (&d->pid, argv[0], &fa, NULL, argv, environ);
+  posix_spawn_file_actions_destroy (&fa);
+  close (fds[1]);
+  if (e != 0)
+    {
+      close (fds[0]);
+      snprintf (err, errlen, "%s: %s", argv[0], strerror (e));
+      return 0;
+    }
+  /* The feeder must not wait on a stream that has stalled: the voice
+     needs it too.  */
+  fcntl (fds[0], F_SETFL, fcntl (fds[0], F_GETFL) | O_NONBLOCK);
+  d->fd = fds[0];
+  d->is_command = 1;
+  d->skip = start > 0 ? start : 0;
+  return 1;
+}
+
+static long
+command_read (ae_decoder *d, float *out, long max)
+{
+  const size_t frame = sizeof d->part;
+  for (;;)
+    {
+      unsigned char *buf = (unsigned char *) out;
+      ssize_t got;
+      size_t have;
+      long n;
+
+      memcpy (buf, d->part, (size_t) d->npart);
+      got = read (d->fd, buf + d->npart, (size_t) max * frame - (size_t) d->npart);
+      if (got < 0)
+        return (errno == EAGAIN || errno == EINTR) ? -1 : 0;
+      if (got == 0)
+        return 0;
+      have = (size_t) d->npart + (size_t) got;
+      n = (long) (have / frame);
+      d->npart = (int) (have % frame);
+      memcpy (d->part, buf + n * frame, (size_t) d->npart);
+      if (d->skip > 0)
+        {
+          long drop = (long) min64 (d->skip, n);
+          d->skip -= drop;
+          memmove (buf, buf + drop * frame, (size_t) (n - drop) * frame);
+          n -= drop;
+        }
+      if (n > 0)
+        return n;
+    }
+}
+
 /* Decode up to MAX frames into OUT.  Return how many, 0 at the end, or
-   -1 if a tune must wait for more notes.  */
+   -1 if there are none yet: a tune at its commit point, or a command
+   that has not written more.  */
 static long
 dec_read (ae_decoder *d, float *out, long max)
 {
   if (d->is_tune)
     return ae_tune_read (&d->tune, out, max);
+  if (d->is_command)
+    return command_read (d, out, max);
   if (!d->src)
     {
       long n;
@@ -476,21 +575,31 @@ marker_pop (ae_markers *q)
 
 typedef enum { CMD_PLAY, CMD_QUEUE, CMD_STOP } ae_cmd_kind;
 
-/* A source that the engine owns: a copy of the path, or a reference
-   to the tune.  */
+/* A source that the engine owns: a copy of the path or the command,
+   or a reference to the tune.  */
 typedef struct {
   char *path;
   ae_tune *tune;
+  char **argv;
 } ae_src;
 
 static ae_src
 src_copy (const ae_source *s)
 {
-  ae_src c = { NULL, NULL };
+  ae_src c = { NULL, NULL, NULL };
   if (s && s->tune)
     {
       ae_tune_ref (s->tune);
       c.tune = s->tune;
+    }
+  else if (s && s->argv)
+    {
+      int n = 0;
+      while (s->argv[n])
+        n++;
+      c.argv = calloc ((size_t) n + 1, sizeof (char *));
+      for (int i = 0; c.argv && i < n; i++)
+        c.argv[i] = strdup (s->argv[i]);
     }
   else if (s && s->path)
     c.path = strdup (s->path);
@@ -503,14 +612,21 @@ src_free (ae_src *s)
   free (s->path);
   if (s->tune)
     ae_tune_unref (s->tune);
+  if (s->argv)
+    {
+      for (int i = 0; s->argv[i]; i++)
+        free (s->argv[i]);
+      free (s->argv);
+    }
   s->path = NULL;
   s->tune = NULL;
+  s->argv = NULL;
 }
 
 static ae_source
 src_view (const ae_src *s)
 {
-  ae_source v = { s->path, s->tune };
+  ae_source v = { s->path, s->tune, s->argv };
   return v;
 }
 
@@ -554,6 +670,8 @@ typedef struct {
   int ncmds;
   ae_decoder dec;
   int dec_id;                   /* 0 if nothing is being decoded */
+  int dec_unstarted;            /* a command that has written nothing yet */
+  int64_t dec_offset;
   int next_id;
   ae_src next_src;
   int64_t next_start;
@@ -773,8 +891,7 @@ ae_player_skip (ae_engine *e, ae_player_id which, int64_t fade)
       ae_source view = src_view (&src);
       int64_t start = p->queued_start;
       int id = ++e->next_id;
-      p->queued_src.path = NULL;
-      p->queued_src.tune = NULL;
+      memset (&p->queued_src, 0, sizeof p->queued_src);
       clear_queued (p);
       cut (p, id, AE_SKIPPED, fade);
       send_command (p, CMD_PLAY, id, &view, start);
@@ -991,6 +1108,7 @@ feeder_close (ae_player *p)
   if (p->dec_id)
     dec_close (&p->dec);
   p->dec_id = 0;
+  p->dec_unstarted = 0;
 }
 
 static void
@@ -1018,6 +1136,15 @@ feeder_open (ae_player *p, int id, const ae_src *src, int64_t start)
       dec_open_tune (&p->dec, src->tune, start);
       m.kind = MARK_START;
       p->dec_id = id;
+    }
+  else if (src->argv && src->argv[0]
+           && dec_open_command (&p->dec, src->argv, start, err, sizeof err))
+    {
+      /* It starts when it first writes, and fails if it never does.  */
+      p->dec_id = id;
+      p->dec_unstarted = 1;
+      p->dec_offset = start;
+      return 1;
     }
   else if (src->path && dec_open (&p->dec, src->path, start, err, sizeof err))
     {
@@ -1047,8 +1174,7 @@ feeder_command (ae_player *p, ae_cmd *c)
           p->next_id = c->id;
           p->next_src = c->src;
           p->next_start = c->start;
-          c->src.path = NULL;
-          c->src.tune = NULL;
+          memset (&c->src, 0, sizeof c->src);
         }
       else
         feeder_open (p, c->id, &c->src, c->start);
@@ -1088,10 +1214,11 @@ feed_player (ae_player *p)
         break;
       n = dec_read (&p->dec, chunk, (long) min64 (space, AE_CHUNK));
       if (n < 0)
-        break;                  /* a tune, at its commit point */
+        break;                  /* nothing yet */
       if (n == 0)
         {
-          ae_marker m = { w, MARK_END, p->dec_id, 0 };
+          ae_marker m = { w, p->dec_unstarted ? MARK_FAILED : MARK_END, p->dec_id, 0 };
+          p->dec_unstarted = 0;
           marker_push (&p->markers, m);
           feeder_close (p);
           if (p->next_id)
@@ -1101,6 +1228,12 @@ feed_player (ae_player *p)
             }
           did = 1;
           continue;
+        }
+      if (p->dec_unstarted)
+        {
+          ae_marker m = { w, MARK_START, p->dec_id, p->dec_offset };
+          marker_push (&p->markers, m);
+          p->dec_unstarted = 0;
         }
       for (long i = 0; i < n; i++)
         {

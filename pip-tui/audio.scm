@@ -16,11 +16,15 @@
 ;;;   (effect-play! 'click)
 ;;;   (effect-play! 'click #:at (+ (effect-time) 0.08))
 ;;;
-;;; Music and voice play sources, made with file-source, or with
-;;; chiptune-source from a tune of notes for the chiptune generator:
+;;; Music and voice play sources, made with file-source; stream-source,
+;;; which plays an online stream through ffmpeg, or command-source for
+;;; any program that writes raw frames; or chiptune-source, from a tune
+;;; of notes for the chiptune generator:
 ;;;
 ;;;   (music-play! (file-source "song.flac" #:start 30))
 ;;;   (music-queue! (file-source "next.ogg"))
+;;;
+;;;   (music-play! (stream-source "https://example.com/station.ogg"))
 ;;;
 ;;;   (define t (make-tune))
 ;;;   (tune-note! t 0 0 #:pitch 'c4 #:sustain 0.3)
@@ -88,6 +92,11 @@
             file-source?
             file-source-path
             file-source-start
+            command-source
+            command-source?
+            command-source-command
+            stream-source
+            ffmpeg-available?
             source-start
             source-duration
             source-from
@@ -214,6 +223,12 @@ procedure does nothing."
 
 ;; Records used below; their predicates and accessors are macros.
 
+(define-record-type <command-source>
+  (make-command-source command start)
+  command-source?
+  (command command-source-command)      ; a list of strings
+  (start command-source-start))
+
 (define-record-type <chiptune-source>
   (make-chiptune-source tune start)
   chiptune-source?
@@ -239,7 +254,8 @@ procedures go on working silently."
   (%audio-open))
 
 (define (audio-close)
-  "Disconnect the audio engine from the sound server."
+  "Disconnect the audio engine from the sound server, stopping the music
+and the voice."
   (%audio-close))
 
 (define (audio-state)
@@ -366,30 +382,71 @@ FADE seconds, until loop-stop!."
   "A sound file to play as music or voice, from START seconds in."
   (make-file-source path start))
 
+(define (command-source program . args)
+  "A command to play as music or voice: PROGRAM, found on the PATH, with
+ARGS, strings.  It must write raw frames to its standard output: 32-bit
+floats in the machine's byte order, at 48 kHz, in stereo.  It starts
+when it first writes, is reported as failed if it ends without writing,
+and is killed when it is stopped."
+  (make-command-source (cons program args) 0))
+
+(define (ffmpeg-available?)
+  "Return #t if ffmpeg is on the PATH, for stream-source."
+  (and (search-path (parse-path (or (getenv "PATH") "")) "ffmpeg") #t))
+
+(define* (stream-source url #:key (ffmpeg "ffmpeg") (options '()))
+  "A command source that plays URL, an online stream such as an Icecast
+station, or anything else ffmpeg reads, through ffmpeg.  ffmpeg deals
+with the protocol, the codec and the resampling; with http and https it
+reconnects when the connection drops.  OPTIONS are more options for
+ffmpeg, put before the input.  ffmpeg spreads a mono stream over both
+channels at -3 dB, where the engine plays a mono file at full level in
+both."
+  (let ((http? (or (string-prefix? "http://" url) (string-prefix? "https://" url))))
+    (make-command-source
+     (append (list ffmpeg "-nostdin" "-hide_banner" "-loglevel" "error")
+             (if http?
+                 '("-reconnect" "1" "-reconnect_streamed" "1"
+                   "-reconnect_delay_max" "10")
+                 '())
+             options
+             (list "-i" url "-vn" "-f"
+                   (if (eq? (native-endianness) (endianness little)) "f32le" "f32be")
+                   "-ar" "48000" "-ac" "2" "pipe:1"))
+     0)))
+
 (define (source-object source)
-  ;; What the engine plays: a file name or a tune.
-  (if (chiptune-source? source)
-      (tune-object (chiptune-source-tune source))
-      (file-source-path source)))
+  ;; What the engine plays: a file name, a tune, or a command.
+  (cond
+   ((chiptune-source? source) (tune-object (chiptune-source-tune source)))
+   ((command-source? source) (command-source-command source))
+   (else (file-source-path source))))
 
 (define (source-start source)
-  (if (chiptune-source? source)
-      (chiptune-source-start source)
-      (file-source-start source)))
+  (cond
+   ((chiptune-source? source) (chiptune-source-start source))
+   ((command-source? source) (command-source-start source))
+   (else (file-source-start source))))
 
 (define (source-duration source)
   "Return the length of SOURCE in seconds, from its start, or #f if it
-is not known: a file whose header does not say, or a tune with no end."
-  (let ((whole (if (chiptune-source? source)
-                   (tune-length (chiptune-source-tune source))
-                   (sound-file-duration (file-source-path source)))))
+is not known: a file whose header does not say, a tune with no end, or
+a command."
+  (let ((whole (cond
+                ((chiptune-source? source) (tune-length (chiptune-source-tune source)))
+                ((command-source? source) #f)
+                (else (sound-file-duration (file-source-path source))))))
     (and whole (max 0 (- whole (source-start source))))))
 
 (define (source-from source start)
-  "The same file or tune as SOURCE, starting START seconds in."
-  (if (chiptune-source? source)
-      (chiptune-source (chiptune-source-tune source) #:start start)
-      (file-source (file-source-path source) #:start start)))
+  "The same file, tune or command as SOURCE, starting START seconds in.
+A command's first START seconds are thrown away."
+  (cond
+   ((chiptune-source? source)
+    (chiptune-source (chiptune-source-tune source) #:start start))
+   ((command-source? source)
+    (make-command-source (command-source-command source) start))
+   (else (file-source (file-source-path source) #:start start))))
 
 (define (play player source fade)
   (%player-play player (source-object source)

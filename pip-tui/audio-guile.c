@@ -383,18 +383,51 @@ id_or_false (int id)
   return id ? scm_from_int (id) : SCM_BOOL_F;
 }
 
-/* SRC, a file name or a tune, as a source.  Free *PATH after use.  */
-static ae_source
-scm_to_source (SCM src, char **path, const char *who)
+/* What scm_to_source allocates.  */
+typedef struct {
+  char *path;
+  char **argv;
+} source_mem;
+
+static void
+free_source_mem (source_mem *m)
 {
-  ae_source s = { NULL, NULL };
-  *path = NULL;
+  free (m->path);
+  if (m->argv)
+    {
+      for (int i = 0; m->argv[i]; i++)
+        free (m->argv[i]);
+      free (m->argv);
+    }
+}
+
+/* SRC, a file name, a tune, or a command as a list of strings, as a
+   source.  Free *MEM after use.  */
+static ae_source
+scm_to_source (SCM src, source_mem *mem, const char *who)
+{
+  ae_source s = { NULL, NULL, NULL };
+  mem->path = NULL;
+  mem->argv = NULL;
   if (scm_is_string (src))
-    s.path = *path = scm_to_locale_string (src);
+    s.path = mem->path = scm_to_locale_string (src);
   else if (SCM_IS_A_P (src, tune_type))
     s.tune = scm_to_tune (src);
+  else if (scm_is_pair (src) && scm_ilength (src) > 0)
+    {
+      long n = scm_ilength (src);
+      SCM l = src;
+      for (long i = 0; i < n; i++, l = scm_cdr (l))
+        if (!scm_is_string (scm_car (l)))
+          scm_wrong_type_arg_msg (who, 2, src, "a command as a list of strings");
+      mem->argv = scm_calloc (sizeof (char *) * (size_t) (n + 1));
+      l = src;
+      for (long i = 0; i < n; i++, l = scm_cdr (l))
+        mem->argv[i] = scm_to_locale_string (scm_car (l));
+      s.argv = mem->argv;
+    }
   else
-    scm_wrong_type_arg_msg (who, 2, src, "a file name or a tune");
+    scm_wrong_type_arg_msg (who, 2, src, "a file name, a tune or a command");
   return s;
 }
 
@@ -402,8 +435,8 @@ static SCM
 g_player_play (SCM player, SCM src, SCM start, SCM fade)
 {
   ae_player_id p = scm_to_player (player, "%player-play");
-  char *path;
-  ae_source s = scm_to_source (src, &path, "%player-play");
+  source_mem mem;
+  ae_source s = scm_to_source (src, &mem, "%player-play");
   int64_t st = frames (start), f = frames (fade);
   int id;
   LOCK ();
@@ -411,7 +444,7 @@ g_player_play (SCM player, SCM src, SCM start, SCM fade)
   ap_flush (p == AE_PLAYER_MUSIC ? AE_MUSIC : AE_VOICE);
   UNLOCK ();
   ap_wake_feeder ();
-  free (path);
+  free_source_mem (&mem);
   scm_remember_upto_here_1 (src);
   return id_or_false (id);
 }
@@ -420,15 +453,15 @@ static SCM
 g_player_queue (SCM player, SCM src, SCM start)
 {
   ae_player_id p = scm_to_player (player, "%player-queue");
-  char *path;
-  ae_source s = scm_to_source (src, &path, "%player-queue");
+  source_mem mem;
+  ae_source s = scm_to_source (src, &mem, "%player-queue");
   int64_t st = frames (start);
   int id;
   LOCK ();
   id = ae_player_queue (engine, p, &s, st);
   UNLOCK ();
   ap_wake_feeder ();
-  free (path);
+  free_source_mem (&mem);
   scm_remember_upto_here_1 (src);
   return id_or_false (id);
 }
@@ -545,6 +578,14 @@ static SCM
 g_close (void)
 {
   ap_close ();
+  /* Stop the music and voice, and with no feeder thread now, carry out
+     the stops here, so that a command that plays is killed rather than
+     left blocked on its pipe.  */
+  LOCK ();
+  ae_player_stop (engine, AE_PLAYER_MUSIC, 0);
+  ae_player_stop (engine, AE_PLAYER_VOICE, 0);
+  ae_feed (engine);
+  UNLOCK ();
   return SCM_UNSPECIFIED;
 }
 

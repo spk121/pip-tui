@@ -24,6 +24,10 @@ pip-tui NEWS                                              -*- outline -*-
   commit point, and pauses there until more notes are promised.  New
   module (pip-tui chiptune) reads chiptune songs from files of actions;
   a radio station can play them as it does sound files.
+- Online streams play through ffmpeg as a child process: stream-source
+  makes one from a URL, and command-source plays any program that
+  writes raw frames.  A URL can be a song of a resume station, which
+  reconnects to it when it drops.
 
 * Version 0.1.2 (end of Phase 3; not an official release)
 

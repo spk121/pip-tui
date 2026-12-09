@@ -27,8 +27,14 @@
 ;;;   and in every run.  Skipping a song moves the station's timeline
 ;;;   on, so that the next song starts now.
 ;;;
-;;; Songs whose length cannot be known are left out: files that cannot be
-;;; read, or whose header does not say, and tunes with no end.
+;;; A song may also be a URL, an online stream played through ffmpeg.
+;;; A stream has no length, so only a resume station plays one, and it
+;;; plays it from wherever the stream is when tuned, reconnecting.  If
+;;; the stream ends or drops, the station goes on to its next song, which
+;;; for a station of one stream reconnects to it.
+;;;
+;;; Other songs whose length cannot be known are left out: files that
+;;; cannot be read, or whose header does not say, and tunes with no end.
 ;;;
 ;;; The radio queues each song as the one before starts, so that they
 ;;; play with no gap, and it learns that one has started from the
@@ -77,13 +83,21 @@
   (let ((t (gettimeofday)))
     (+ (car t) (/ (cdr t) 1000000))))
 
+(define (url? s)
+  (let ((colon (string-contains s "://")))
+    (and colon (> colon 0)
+         (string-every (lambda (c) (or (char-alphabetic? c) (char-numeric? c)
+                                       (memv c '(#\+ #\- #\.))))
+                       (substring s 0 colon)))))
+
 (define (song->source song)
-  "What plays SONG: a file name of a sound file or a chiptune song file,
-a tune, or a source.  Or #f, if it cannot be read."
+  "What plays SONG: a URL, a file name of a sound file or a chiptune song
+file, a tune, or a source.  Or #f, if it cannot be read."
   (cond
-   ((or (file-source? song) (chiptune-source? song)) song)
+   ((or (file-source? song) (chiptune-source? song) (command-source? song)) song)
    ((tune? song) (chiptune-source song))
    ((not (string? song)) #f)
+   ((url? song) (stream-source song))
    ((chiptune-song-file? song)
     (false-if-exception (chiptune-source (load-chiptune-song song))))
    (else (file-source song))))
@@ -91,32 +105,40 @@ a tune, or a source.  Or #f, if it cannot be read."
 (define* (make-station name songs #:key (mode 'resume) (epoch 0)
                        (clock time-of-day))
   "Make a station called NAME, which plays SONGS in turn.  Each song is
-the name of a sound file or a chiptune song file, a tune, or a source.
-MODE is resume or live.  A live station's place is the time in seconds
-since EPOCH, as (CLOCK) gives it, modulo the playlist's length."
+a URL, played through ffmpeg; the name of a sound file or a chiptune
+song file; a tune; or a source.  MODE is resume or live.  A live
+station's place is the time in seconds since EPOCH, as (CLOCK) gives it,
+modulo the playlist's length."
   (unless (memq mode '(resume live))
     (error "make-station: the mode is neither resume nor live:" mode))
-  (let* ((known (filter-map (lambda (song)
-                              (let* ((src (song->source song))
-                                     (d (and src (source-duration src))))
-                                (and d (positive? d) (list song src d))))
-                            songs))
+  (let* ((known (filter-map
+                 (lambda (song)
+                   (let* ((src (song->source song))
+                          (d (and src (source-duration src))))
+                     (cond
+                      ((and d (positive? d)) (list song src d))
+                      ;; A stream has no length.  A resume station plays
+                      ;; it from wherever it is now, each time.
+                      ((and (command-source? src) (eq? mode 'resume))
+                       (list song src #f))
+                      (else #f))))
+                 songs))
          (durs (map caddr known))
          (starts (let loop ((ds durs) (at 0) (acc '()))
                    (if (null? ds)
                        (reverse acc)
-                       (loop (cdr ds) (+ at (car ds)) (cons at acc))))))
+                       (loop (cdr ds) (+ at (or (car ds) 0)) (cons at acc))))))
     (%make-station name mode
                    (list->vector (map car known))
                    (list->vector (map cadr known))
                    (list->vector durs)
                    (list->vector starts)
-                   (apply + durs)
+                   (and (every identity durs) (apply + durs))
                    epoch clock 0 (cons 0 0))))
 
 (define (station-songs station)
-  "Return the files the station plays, leaving out those whose length
-could not be read."
+  "Return the songs the station plays, leaving out those it cannot: files
+that cannot be read, and songs of unknown length on a live station."
   (vector->list (songs-vector station)))
 
 (define (song-count station)
@@ -125,7 +147,9 @@ could not be read."
 (define (song-at station i offset)
   "What plays song I of STATION from OFFSET seconds into it."
   (let ((src (vector-ref (sources station) i)))
-    (source-from src (+ (source-start src) offset))))
+    (if (command-source? src)
+        src                             ; a stream starts afresh
+        (source-from src (+ (source-start src) offset)))))
 (define (duration station i) (vector-ref (durations station) i))
 
 (define (next-index station i)

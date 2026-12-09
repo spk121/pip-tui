@@ -238,7 +238,10 @@ Phase 3 is complete; it ends at version 0.1.2.
         checks it.  The Scheme sequencer that commits bar by bar, for
         music made as it plays, is not written yet; `tune-note!` and
         `tune-commit!` are what it needs.
-  - [ ] Command source, for online streams through ffmpeg.
+  - [x] Command source, for online streams through ffmpeg:
+        `command-source` and `stream-source`, and URLs as songs of a
+        resume station.  `tests/test-command-source.scm` checks it,
+        with `cat` for the commands and ffmpeg where it is installed.
   - [ ] Verify under PipeWire's PulseAudio server as well as under
         PulseAudio.
 - [ ] Sound effects: wire up the sounds described in `TODO.org`
@@ -327,6 +330,15 @@ The music and voice streams play sources, which the feeder thread reads:
   -i URL -f f32le -ar 48000 -ac 2 -` deals with HTTP, TLS, codecs and
   reconnecting, which pip-tui need not.  A child process is the
   choice for now; decoding streams inside pip-tui may come later.
+
+  The feeder reads the pipe without blocking, so a stalled stream does
+  not hold up the voice.  A command starts when it first writes, so a
+  stream that cannot connect is reported as failed rather than as
+  started and finished.  A cut kills the command, and so does
+  `audio-close`.  A stream has no length, so a live station cannot
+  place one, and a resume station plays it from wherever it is now;
+  when it ends or drops, the station goes on to its next song, which
+  for a station of one stream reconnects to it.
 - **chiptune**: the tone and noise generator, below.
 
 The music stream has a slot for the next source as well as the current
@@ -452,6 +464,7 @@ ms, so that nothing clicks.
 ;; Sources
 (file-source PATH #:start SECONDS)
 (command-source PROGRAM ARG ...)     ; raw f32le, 48 kHz, stereo
+(stream-source URL)                  ; through ffmpeg
 (chiptune-source TUNE #:start SECONDS)
 
 ;; Music: one source at a time, and one queued
