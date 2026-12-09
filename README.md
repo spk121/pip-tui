@@ -75,6 +75,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `tui-list-menu-demo.scm` | Two list menus, one alphabetical, with disabled entries, scrolling, focus and mouse; add, remove, disable and enable entries |
 | `tui-info-menu-demo.scm` | A description menu and an info menu, with word-wrapped entries of different heights |
 | `tui-notebook-demo.scm` | A Pip-Boy-style notebook: pages of widgets chosen with tabs at the bottom or top, boxed or not; hover, per-page focus |
+| `tui-text-entry-demo.scm` | A one-line entry, a text area with Send and Cancel, and a form opened with a button |
 | `tui-dialog-demo.scm` | Buttons that open dialogs with two, one and no buttons; focus, hover, modal dialogs |
 | `tui-menubar-demo.scm` | Menubar hotkeys (`x`, `y`, `z`, `f`, `b`) |
 | `tui-terminal-demo.scm` | Text revealed one character at a time, then links to choose with ↑ / ↓ / Enter |
