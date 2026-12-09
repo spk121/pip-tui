@@ -13,12 +13,13 @@
 (test-begin "tui-sqlite-menu")
 
 (define have-sqlite?
-  (false-if-exception (resolve-interface '(sqlite3))))
+  (let ((iface (false-if-exception (resolve-interface '(sqlite3)))))
+    (and iface (module-defined? iface 'sqlite-autocommit?))))
 
 (if have-sqlite?
     (load "sqlite-menu-tests.scm")
     (begin
       (test-skip 1)
-      (test-assert "guile-sqlite3 is not installed" #f)))
+      (test-assert "guile-sqlite3 with sqlite-autocommit? is not installed" #f)))
 
 (test-end "tui-sqlite-menu")

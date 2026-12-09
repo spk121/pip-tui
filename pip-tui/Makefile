@@ -86,7 +86,8 @@ PNG_LIBS = $(shell $(PKG_CONFIG) libpng --libs)
 PULSE_FOUND := $(shell $(PKG_CONFIG) --exists libpulse && echo yes)
 
 # guile-sqlite3 is a Scheme module, so it is found by loading it.
-SQLITE_FOUND := $(shell $(GUILE) -c '(use-modules (sqlite3))' >/dev/null 2>&1 && echo yes)
+# A guile-sqlite3 new enough to have sqlite-autocommit?.
+SQLITE_FOUND := $(shell $(GUILE) -c '(use-modules (sqlite3)) (exit (defined? (quote sqlite-autocommit?)))' >/dev/null 2>&1 && echo yes)
 PULSE_LIB = piptui-pulseaudio.so
 PULSE_C = pulseaudio.c
 PULSE_CFLAGS = $(shell $(PKG_CONFIG) libpulse --cflags)
@@ -170,7 +171,7 @@ ifeq ($(SQLITE_FOUND),yes)
 sqlite: tui $(SQLITE_GO)
 else
 sqlite:
-	@echo "guile-sqlite3 not found: not building (pip-tui sqlite-menu)"
+	@echo "guile-sqlite3 with sqlite-autocommit? not found: not building (pip-tui sqlite-menu)"
 endif
 
 media: core audio $(PNG_LIB) $(MEDIA_GO)

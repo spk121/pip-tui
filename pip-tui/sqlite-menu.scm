@@ -152,23 +152,12 @@ the SQL and its arguments, or #f if none is."
     ((db sql args version) (list db sql args))
     (#f #f)))
 
-(define (in-transaction? db)
-  "Whether a transaction is open on the database DB.  guile-sqlite3 has
-no sqlite3_get_autocommit, but BEGIN fails inside a transaction, and
-outside one BEGIN and COMMIT take no locks and change nothing."
-  (catch 'sqlite-error
-    (lambda ()
-      (sqlite-exec db "begin")
-      (sqlite-exec db "commit")
-      #f)
-    (lambda args #t)))
-
 (define (baseline db version)
   ;; The data version to compare later ones with.  Inside a
   ;; transaction there is none: the menu may show changes that a
   ;; ROLLBACK will undo without changing the data version, so the menu
   ;; is synced again at the next refresh.
-  (and (not (in-transaction? db)) version))
+  (and (sqlite-autocommit? db) version))
 
 (define* (tui-list-menu-refresh! M #:key force?)
   "If the database of the query attached to the menu M has changed
