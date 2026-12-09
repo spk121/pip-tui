@@ -10,6 +10,7 @@
              (tests screen)
              (pip-tui tui-widget)
              (pip-tui tui-label)
+             ((pip-tui tui-action) #:select (input-hook))
              (pip-tui tui-form))
 
 (test-begin "tui-form")
@@ -30,6 +31,16 @@
   (test-equal "Enter moves through the fields, and submits on the last"
     '((name . "Nate") (level . "12"))
     (run-form '((name "Name" 10) (level "Level" 3)))))
+
+(with-test-screen (12 40)
+  (let* ([seen '()]
+         [note! (lambda (input) (set! seen (cons input seen)))])
+    (add-hook! input-hook note!)
+    (apply feed (append (type "ab") '(#\newline)))
+    (run-form '((name "Name" 10)))
+    (remove-hook! input-hook note!)
+    (test-equal "each key the form reads runs the input hook"
+      '(#\a #\b #\newline) (reverse seen))))
 
 (with-test-screen (12 40)
   (apply feed (append (type "x") '(#\esc)))

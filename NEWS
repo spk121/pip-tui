@@ -34,6 +34,12 @@ pip-tui NEWS                                              -*- outline -*-
 - The old (pip-tui pulseaudio), with tone, noise and Beep, is removed.
   pulseaudio-demo is now audio-demo, and it and tui-terminal-demo click
   through the new engine.
+- (pip-tui tui-action) has an input-hook, run with each key and each
+  mouse button press that the main loop or tui-form-run reads; mouse
+  movements, releases and resizes do not run it.  keyclick-attach!
+  in (pip-tui audio) hangs a click on it, a tick from the chiptune
+  generator or any sample, and keyclick-detach! takes it off again.
+  tui-text-entry-demo clicks as you type.
 
 * Version 0.1.2 (end of Phase 3; not an official release)
 

@@ -45,6 +45,7 @@
   #:use-module (pip-tui string-lib)
   #:use-module (pip-tui pip-colors)
   #:use-module (pip-tui pip-color-names)
+  #:use-module ((pip-tui tui-action) #:select (run-input-hook))
   #:export (tui-form-run))
 
 (define (field-key spec) (first spec))
@@ -165,6 +166,7 @@ corner is given as Y and X."
     (let ([result
            (let loop ()
              (let ([c ((%read-key) win)])
+               (run-input-hook c)
                (unless (eqv? c KEY_RESIZE) (message! HINT))
                (cond
                 ;; Escape, or no input at all, as when the terminal

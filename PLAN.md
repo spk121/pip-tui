@@ -250,6 +250,11 @@ Phase 3 is complete; it ends at version 0.1.2.
 - [ ] Sound effects: wire up the sounds described in `TODO.org`
       (terminal key clicks, the drive-grind startup, button hover and
       click, Pip-Boy clicks).
+  - [x] Key clicks on user input: `input-hook` in `(pip-tui
+        tui-action)` runs for each key and mouse button press that the
+        main loop or `tui-form-run` reads, and `keyclick-attach!` /
+        `keyclick-detach!` in `(pip-tui audio)` hang a click on it.
+        `tests/test-tui-keyclick.scm` checks it.
 - [ ] Radio: play a list of sound files as an in-game radio station,
       then stream online stations (see the open question below).
 
