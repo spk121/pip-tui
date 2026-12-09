@@ -193,3 +193,22 @@
     (test-equal "after which nothing changes" #f (tui-list-menu-refresh! m))
     (sqlite-close db)))
 
+;; One refresh action serving two menus.
+(with-test-screen (12 40)
+  (let* ((db (new-db))
+         (a (tui-list-menu-new 0 0 6 15 '()))
+         (b (tui-list-menu-new 0 20 6 15 '()))
+         (t 100.0)
+         (action (tui-list-menu-refresh-action #:interval 1))
+         (idle (lambda (m)
+                 (parameterize ((current-clock (lambda () t)))
+                   (action-activate action m (idle-event-new t 0.01))))))
+    (tui-list-menu-attach-query! a db "select name from items where id < 3 order by id")
+    (tui-list-menu-attach-query! b db "select name from items where id >= 3 order by id")
+    (idle a) (idle b)
+    (sqlite-exec db "insert into items values (7, 'Buffout', 1)")
+    (set! t 101.2)
+    (idle a) (idle b)
+    (test-equal "one action refreshes each of its menus"
+      '("Fusion core" "Bobby pin" "Buffout") (labels b))
+    (sqlite-close db)))

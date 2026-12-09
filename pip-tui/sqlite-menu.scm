@@ -189,14 +189,17 @@ outside a transaction, since a ROLLBACK cannot be noticed."
 (define* (tui-list-menu-refresh-action #:key (interval 1))
   "Return an action that, on idle events, refreshes its target menu, as
 tui-list-menu-refresh! does, at most once every INTERVAL seconds.
-Add it to the action map with the menu as its target."
-  (let ((last #f))
+Add it to the action map with the menu as its target; one action may
+serve several menus."
+  ;; The time of each menu's last check.
+  (let ((last (make-weak-key-hash-table)))
     (action-new "tui-list-menu-refresh" #t '()
                 (lambda (M event state)
                   (when (idle-event? event)
-                    (let ((t (now)))
-                      (when (or (not last) (>= (- t last) interval))
-                        (set! last t)
+                    (let ((t (now))
+                          (then (hashq-ref last M)))
+                      (when (or (not then) (>= (- t then) interval))
+                        (hashq-set! last M t)
                         (tui-list-menu-refresh! M))))
                   #f)
                 #f)))
