@@ -124,8 +124,9 @@ before Phase 1.
        labels on a line at the bottom or top of the screen, the current
        one boxed or in bold; shows the widgets of the chosen page and
        hides the rest, and keeps the keyboard focus of each page.
-7. [ ] Text Entry: multi-line editing with OK / Cancel.
-8. [ ] Form: built from a simple Scheme description of the fields on
+7. [x] Text Entry: one-line (`tui-entry.scm`), submitting on Enter,
+       and multi-line (`tui-text-area.scm`) with OK / Cancel.
+8. [x] Form (`tui-form.scm`): built from a simple Scheme description of the fields on
        the ncurses form library, returning the values as an alist.
 9. [ ] Demo shell: one Pip-Boy-style app using Notebook, Menu Bar,
        lists, Label and Progress Bar.
