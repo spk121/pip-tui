@@ -101,7 +101,7 @@ install: all
 TAGS:
 	$(MAKE) -C pip-tui TAGS
 
-.PHONY: all core tui audio media image install install-media uninstall clean check dist TAGS
+.PHONY: all core tui audio media image install install-media uninstall clean check check-core dist TAGS
 
 # install-html:
 # install-dvi:
@@ -148,6 +148,9 @@ dist:
 
 check:
 	$(MAKE) -C pip-tui check
+
+check-core:
+	$(MAKE) -C pip-tui check-core
 
 installcheck:
 

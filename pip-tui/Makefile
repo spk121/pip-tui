@@ -205,8 +205,11 @@ png.go:
 pulseaudio.go: action.go event.go
 pip-image.go: pip-colors.go
 
-check: core
+check: all
 	$(SCM_ENV) $(GUILE) ../tests/run-tests.scm
+
+check-core: core
+	$(SCM_ENV) $(GUILE) ../tests/run-tests.scm --core
 
 install: installdirs all
 	$(INSTALL_DATA) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(DESTDIR)$(pkgguilesitedir)
@@ -241,4 +244,4 @@ installdirs:
 	  test -z "$$dir" || $(MKDIR) -p "$$dir"; \
 	done
 
-.PHONY: all core tui audio media image check install install-media uninstall clean installdirs
+.PHONY: all core tui audio media image check check-core install install-media uninstall clean installdirs

@@ -51,7 +51,8 @@ make core         # only the modules that don't need guile-ncurses
 make audio        # audio module, with sound if libpulse is installed
 make media        # PNG extension, plus audio
 make image        # image renderer (needs tui and media)
-make check        # unit tests (needs only `make core`)
+make check        # unit tests
+make check-core   # only the tests that don't need guile-ncurses
 make install      # install the core and TUI modules
 make dist         # make pip-tui-VERSION.tgz
 ```
