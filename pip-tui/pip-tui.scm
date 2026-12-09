@@ -24,7 +24,8 @@
     (pip-tui tui-label)
     (pip-tui tui-progress-bar)
     (pip-tui tui-terminal)
-    (pip-tui tui-menubar)))
+    (pip-tui tui-menubar)
+    (pip-tui tui-list-menu)))
 
 ;; Make every binding exported by the modules above part of this
 ;; module's public interface.

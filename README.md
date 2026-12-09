@@ -70,6 +70,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `tui-focus-demo.scm` | Two terminals and a menubar: Tab / Shift-Tab focus, resizing |
 | `tui-label-demo.scm` | Labels and a progress bar |
 | `tui-progress-bar-demo.scm` | Animated progress bars |
+| `tui-list-menu-demo.scm` | Two list menus with disabled entries, scrolling, focus and mouse; add, remove, disable and enable entries |
 | `tui-menubar-demo.scm` | Menubar hotkeys (`x`, `y`, `z`, `f`, `b`) |
 | `tui-terminal-demo.scm` | Text revealed one character at a time, then links to choose with ↑ / ↓ / Enter |
 | `tui-label-resize.scm` | Labels being resized |
@@ -80,7 +81,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 
 The progress bar and label-resize demos end by themselves. The menubar,
 terminal and PulseAudio demos end when you choose something, and the
-focus demo on `q`. The others end on a keypress (the colour table on
+focus and list menu demos on `q`. The others end on a keypress (the colour table on
 the second).
 
 ## Using the widgets
@@ -153,7 +154,7 @@ both.
       with one or two buttons.
 - [x] Menu Bar: (alist key string) a small menu, arranged horizontally
       in one line, that associates keys with actions
-- [ ] List Menu: (list) a scrolling list of elements, where one can be
+- [x] List Menu: (list) a scrolling list of elements, where one can be
       selected.
 - [ ] Alphabetized List Menu: (list) a scrolling list of elements,
       where one can be selected.

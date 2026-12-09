@@ -51,7 +51,8 @@
 
    This isn't supposed to return anything, but, instead switch
    contexts.
-** TODO ncurses menu - simple list
+** DONE ncurses menu - simple list
+   Implemented as tui-list-menu.
    Param: a list
 
    Given a list, it uses the menu driver to help select

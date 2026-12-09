@@ -108,7 +108,6 @@ CORE_SCM = \
  pip-color-names.scm
 
 # Modules that need guile-ncurses.
-# list-menu.scm is excluded until it is finished (PLAN.md, Phase 2).
 TUI_SCM = \
  border.scm \
  pip-colors.scm \
@@ -119,6 +118,7 @@ TUI_SCM = \
  tui-progress-bar.scm \
  tui-terminal.scm \
  tui-menubar.scm \
+ tui-list-menu.scm \
  pip-tui.scm
 
 # Audio, which works with or without the PulseAudio extension.
@@ -199,7 +199,8 @@ tui-label.go: render-lib.go tui-widget.go
 tui-progress-bar.go: string-lib.go pip-color-names.go coords.go render-lib.go tui-widget.go
 tui-terminal.go: typecheck.go time.go data-lib.go string-lib.go hotspot.go coords.go event.go action.go pip-color-names.go render-lib.go tui-action.go tui-widget.go
 tui-menubar.go: data-lib.go event.go tui-action.go tui-widget.go tui-label.go
-pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go
+tui-list-menu.go: data-lib.go string-lib.go coords.go event.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go
+pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go tui-list-menu.go
 png.go:
 pulseaudio.go: action.go event.go
 pip-image.go: pip-colors.go

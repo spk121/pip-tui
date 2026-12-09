@@ -1,0 +1,534 @@
+;;; (pip-tui tui-list-menu) -- a scrolling list of one-line entries
+
+;;; A tui-list-menu shows a vertical list of entries, one per line, and
+;;; lets the user choose one with the keyboard or the mouse:
+;;;
+;;;   Up, Down          move to the previous or next enabled entry
+;;;   Page Up, Page Down  move by a screenful
+;;;   Home, End         move to the first or last enabled entry
+;;;   Left, Right       scroll sideways, for entries wider than the menu
+;;;   Enter             choose the current entry
+;;;   mouse click       choose the clicked entry
+;;;   mouse wheel       move up or down
+;;;
+;;; Disabled entries are drawn in disabled-color and cannot be chosen;
+;;; the cursor skips them.  The current entry is drawn in reverse.
+;;;
+;;; When there are more entries than lines, the right-hand column shows
+;;; ↑ on the top line if entries are hidden above, and ↓ on the bottom
+;;; line if entries are hidden below.  An entry cut off at the right or,
+;;; when scrolled sideways, at the left is marked with an ellipsis; an
+;;; entry scrolled out of sight altogether shows only the ellipsis.
+;;;
+;;; The menu sends these symbolic actions:
+;;;   (list-menu-select INDEX LABEL MENU)  an entry was chosen
+;;;   (list-menu-change INDEX LABEL MENU)  the cursor moved to an entry
+;;;
+;;; To share the keyboard with other widgets, register the menu with
+;;; action-map-add-focusable!: it then gets keys only while it has the
+;;; focus, and a click on it asks for the focus.  Give it a
+;;; #:focus-border-color, or a #:unfocused-highlight-color if it has no
+;;; border, so the user can see which widget has the focus.
+
+;;; Entries
+;;;
+;;; The entries are given as a list.  Each element is either a string,
+;;; or a list of a string followed by keywords and values:
+;;;
+;;;   '("Stimpak" "RadAway" ("Rad-X" #:disabled #t) ("Jet" #:data jet))
+;;;
+;;;   #:disabled BOOL   if true, the entry cannot be chosen
+;;;   #:data VALUE      any value to keep with the entry
+;;;
+;;; Procedures that take an entry REF accept either its index, counting
+;;; from 0, or its label, which means the first entry with that label.
+
+;;; Properties, in addition to those of <tui-widget>:
+;;;
+;;; disabled-color             xterm colour index of disabled entries
+;;; unfocused-highlight-color  xterm colour index of the current entry's
+;;;                            highlight while the menu does not have
+;;;                            the focus, or #f to keep text-color
+;;; scroll-step                columns moved by Left and Right
+
+(define-module (pip-tui tui-list-menu)
+  #:use-module (srfi srfi-1)
+  #:use-module (srfi srfi-9)
+  #:use-module (oop goops)
+  #:use-module (ncurses curses)
+  #:use-module (ncurses panel)
+  #:use-module (pip-tui data-lib)
+  #:use-module (pip-tui string-lib)
+  #:use-module (pip-tui coords)
+  #:use-module (pip-tui event)
+  #:use-module (pip-tui pip-colors)
+  #:use-module (pip-tui pip-color-names)
+  #:use-module (pip-tui tui-action)
+  #:use-module (pip-tui tui-widget)
+  #:export (<tui-list-menu>
+            tui-list-menu?
+            tui-list-menu-new
+
+            tui-list-menu-length
+            tui-list-menu-labels
+            tui-list-menu-set-entries!
+            tui-list-menu-append!
+            tui-list-menu-insert!
+            tui-list-menu-remove!
+            tui-list-menu-index
+            tui-list-menu-label
+            tui-list-menu-data
+            tui-list-menu-enabled?
+            tui-list-menu-enable!
+            tui-list-menu-disable!
+            tui-list-menu-current
+            tui-list-menu-current-label
+            tui-list-menu-set-current!
+            tui-list-menu-select!
+
+            tui-list-menu-disabled-color
+            tui-list-menu-set-disabled-color!
+            tui-list-menu-unfocused-highlight-color
+            tui-list-menu-set-unfocused-highlight-color!
+            tui-list-menu-scroll-step
+            tui-list-menu-set-scroll-step!))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Entries
+
+(define-record-type <entry>
+  (make-entry label enabled data)
+  entry?
+  (label entry-label)
+  (enabled entry-enabled? set-entry-enabled!)
+  (data entry-data))
+
+(define (->entry x)
+  "Make an entry from X, a string or a list of a string and keywords."
+  (cond
+   [(string? x)
+    (make-entry x #t #f)]
+   [(and (pair? x) (string? (car x)))
+    (let loop ([plist (cdr x)] [disabled #f] [data #f])
+      (cond
+       [(null? plist)
+        (make-entry (car x) (not disabled) data)]
+       [(and (keyword? (car plist)) (pair? (cdr plist)))
+        (case (car plist)
+          [(#:disabled) (loop (cddr plist) (cadr plist) data)]
+          [(#:data) (loop (cddr plist) disabled (cadr plist))]
+          [else (error "tui-list-menu: unknown entry keyword" (car plist))])]
+       [else
+        (error "tui-list-menu: bad entry" x)]))]
+   [else
+    (make-entry (->string x) #t #f)]))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Class
+
+(define-class <tui-list-menu> (<tui-widget>)
+  (entries #:init-value '())
+  (current #:init-value #f)          ; index of the cursor, or #f
+  (top #:init-value 0)               ; index of the first line shown
+  (left #:init-value 0)              ; columns scrolled sideways
+  (disabled-color #:init-keyword #:disabled-color
+                  #:init-value COLOR_INDEX_PIPGREEN5)
+  (unfocused-highlight-color #:init-keyword #:unfocused-highlight-color
+                             #:init-value #f)
+  (scroll-step #:init-keyword #:scroll-step #:init-value 4))
+
+(define (tui-list-menu? x)
+  (is-a? x <tui-list-menu>))
+
+(define (tui-list-menu-new y x height width entries . properties)
+  "Create a list menu of HEIGHT lines and WIDTH columns with its
+top-left corner at line Y, column X, showing ENTRIES.  PROPERTIES are
+keywords and values, such as #:border-type 'border-light."
+  (let ([M (apply make <tui-list-menu>
+                  #:y y #:x x #:height height #:width width
+                  properties)])
+    (tui-list-menu-set-entries! M entries)
+    M))
+
+(define-widget-property disabled-color
+  tui-list-menu-disabled-color tui-list-menu-set-disabled-color!)
+(define-widget-property unfocused-highlight-color
+  tui-list-menu-unfocused-highlight-color
+  tui-list-menu-set-unfocused-highlight-color!)
+(define-widget-property scroll-step
+  tui-list-menu-scroll-step tui-list-menu-set-scroll-step!)
+
+(define (entries M) (slot-ref M 'entries))
+(define (current M) (slot-ref M 'current))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Looking up entries
+
+(define (tui-list-menu-length M)
+  "Return the number of entries in the list menu M."
+  (length (entries M)))
+
+(define (tui-list-menu-labels M)
+  "Return the labels of the entries of the list menu M."
+  (map entry-label (entries M)))
+
+(define (tui-list-menu-index M ref)
+  "Return the index of the entry REF, an index or a label, of the list
+menu M, or #f if there is no such entry."
+  (cond
+   [(integer? ref)
+    (and (< -1 ref (tui-list-menu-length M)) ref)]
+   [(string? ref)
+    (list-index (lambda (e) (string=? ref (entry-label e))) (entries M))]
+   [else #f]))
+
+(define (ref->entry M ref who)
+  (let ([i (tui-list-menu-index M ref)])
+    (unless i
+      (scm-error 'out-of-range who "no such entry: ~s" (list ref) (list ref)))
+    (list-ref (entries M) i)))
+
+(define (tui-list-menu-label M ref)
+  "Return the label of the entry REF of the list menu M."
+  (entry-label (ref->entry M ref "tui-list-menu-label")))
+
+(define (tui-list-menu-data M ref)
+  "Return the #:data value of the entry REF of the list menu M, or #f."
+  (entry-data (ref->entry M ref "tui-list-menu-data")))
+
+(define (tui-list-menu-enabled? M ref)
+  "Return #t if the entry REF of the list menu M can be chosen."
+  (entry-enabled? (ref->entry M ref "tui-list-menu-enabled?")))
+
+(define (tui-list-menu-current M)
+  "Return the index of the current entry of the list menu M, or #f if
+the menu is empty."
+  (current M))
+
+(define (tui-list-menu-current-label M)
+  "Return the label of the current entry of the list menu M, or #f if
+the menu is empty."
+  (and (current M) (entry-label (list-ref (entries M) (current M)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Changing entries
+
+(define (first-enabled lst)
+  (list-index entry-enabled? lst))
+
+(define (nearest-enabled M i)
+  "Return the index of the enabled entry nearest to I, looking down
+first, or I itself if no entry is enabled, or #f if there are none."
+  (let* ([lst (entries M)]
+         [n (length lst)])
+    (cond
+     [(zero? n) #f]
+     [else
+      (let ([i (max 0 (min i (1- n)))])
+        (or (find (lambda (j) (entry-enabled? (list-ref lst j))) (iota (- n i) i))
+            (find (lambda (j) (entry-enabled? (list-ref lst j))) (reverse (iota i)))
+            i))])))
+
+(define (update! M)
+  "Keep the cursor on an entry, preferably an enabled one, scroll so
+that it is shown, then draw the menu."
+  (let ([c (current M)])
+    (slot-set! M 'current
+               (and (pair? (entries M))
+                    (if (and c (< c (tui-list-menu-length M))
+                             (entry-enabled? (list-ref (entries M) c)))
+                        c
+                        (nearest-enabled M (or c 0))))))
+  (scroll-to-current! M)
+  (widget-render! M))
+
+(define (tui-list-menu-set-entries! M lst)
+  "Replace the entries of the list menu M with LST, and put the cursor
+on the first enabled entry."
+  (let ([es (map ->entry lst)])
+    (slot-set! M 'entries es)
+    (slot-set! M 'current (and (pair? es) (or (first-enabled es) 0)))
+    (slot-set! M 'top 0)
+    (slot-set! M 'left 0)
+    (update! M)))
+
+(define* (tui-list-menu-insert! M entry #:optional index)
+  "Insert ENTRY, a string or a list of a string and keywords, into the
+list menu M before the entry at INDEX, or at the end if INDEX is not
+given."
+  (let* ([n (tui-list-menu-length M)]
+         [i (if index (max 0 (min index n)) n)]
+         [c (current M)])
+    (slot-set! M 'entries (append (take (entries M) i)
+                                  (list (->entry entry))
+                                  (drop (entries M) i)))
+    ;; The cursor stays on the same entry.
+    (when (and c (>= c i))
+      (slot-set! M 'current (1+ c)))
+    (update! M)))
+
+(define (tui-list-menu-append! M entry)
+  "Add ENTRY, a string or a list of a string and keywords, to the end
+of the list menu M."
+  (tui-list-menu-insert! M entry))
+
+(define (tui-list-menu-remove! M ref)
+  "Remove the entry REF, an index or a label, from the list menu M."
+  (let ([i (tui-list-menu-index M ref)]
+        [c (current M)])
+    (unless i
+      (scm-error 'out-of-range "tui-list-menu-remove!" "no such entry: ~s"
+                 (list ref) (list ref)))
+    (slot-set! M 'entries
+               (append (take (entries M) i) (drop (entries M) (1+ i))))
+    ;; The cursor stays on the same entry, or moves to the next one if
+    ;; it was on the removed entry.
+    (when (and c (> c i))
+      (slot-set! M 'current (1- c)))
+    (update! M)))
+
+(define (tui-list-menu-enable! M ref)
+  "Let the entry REF of the list menu M be chosen."
+  (set-entry-enabled! (ref->entry M ref "tui-list-menu-enable!") #t)
+  (update! M))
+
+(define (tui-list-menu-disable! M ref)
+  "Stop the entry REF of the list menu M from being chosen.  If it is
+the current entry, the cursor moves to the nearest enabled entry."
+  (set-entry-enabled! (ref->entry M ref "tui-list-menu-disable!") #f)
+  (update! M))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; The cursor
+
+(define (send! M sym)
+  (let ([c (current M)])
+    (enqueue-symbolic-action sym (list c (entry-label (list-ref (entries M) c)) M))))
+
+(define (move-to! M i)
+  "Put the cursor on the entry with index I, if it is enabled."
+  (when (and (< -1 i (tui-list-menu-length M))
+             (entry-enabled? (list-ref (entries M) i))
+             (not (eqv? i (current M))))
+    (slot-set! M 'current i)
+    (scroll-to-current! M)
+    (widget-render! M)
+    (send! M 'list-menu-change)))
+
+(define (tui-list-menu-set-current! M ref)
+  "Put the cursor on the entry REF, an index or a label, of the list
+menu M, if it is enabled."
+  (let ([i (tui-list-menu-index M ref)])
+    (when i (move-to! M i))))
+
+(define (tui-list-menu-select! M)
+  "Choose the current entry of the list menu M, as if Enter were
+pressed.  Return #t if an entry was chosen."
+  (let ([c (current M)])
+    (and c
+         (entry-enabled? (list-ref (entries M) c))
+         (begin (send! M 'list-menu-select) #t))))
+
+(define (step M delta)
+  "Return the index of the enabled entry DELTA entries away from the
+cursor, or past it if that one is disabled, or the farthest enabled
+entry in that direction if DELTA runs off the end, or #f."
+  (let* ([lst (entries M)]
+         [n (length lst)]
+         [c (or (current M) 0)]
+         [dir (if (negative? delta) -1 1)]
+         [target (max 0 (min (1- n) (+ c delta)))]
+         [enabled? (lambda (j) (entry-enabled? (list-ref lst j)))])
+    ;; Look from the target onwards, then back towards the cursor.
+    (or (find enabled? (if (positive? dir)
+                           (iota (- n target) target)
+                           (reverse (iota (1+ target)))))
+        (find enabled? (if (positive? dir)
+                           (reverse (iota (max 0 (- target c 1)) (1+ c)))
+                           (iota (max 0 (- c target 1)) (1+ target)))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Scrolling
+
+(define (view-height M)
+  (coords-get-height (widget-content-coords M)))
+
+(define (overflows? M)
+  (> (tui-list-menu-length M) (view-height M)))
+
+(define (text-width M)
+  "The columns available for the labels: the content width less the
+column for the ↑ and ↓ markers, if they are needed."
+  (let ([w (coords-get-width (widget-content-coords M))])
+    (max 0 (if (overflows? M) (1- w) w))))
+
+(define (widest M)
+  (fold (lambda (e acc) (max acc (string-width (entry-label e)))) 0 (entries M)))
+
+(define (clamp-left! M)
+  (slot-set! M 'left
+             (max 0 (min (slot-ref M 'left) (- (widest M) (text-width M))))))
+
+(define (scroll-to-current! M)
+  (let ([h (view-height M)]
+        [c (current M)]
+        [top (slot-ref M 'top)])
+    (when (and c (positive? h))
+      (cond
+       [(< c top) (slot-set! M 'top c)]
+       [(>= c (+ top h)) (slot-set! M 'top (1+ (- c h)))]))
+    ;; Do not leave blank lines at the bottom if entries are hidden
+    ;; above.
+    (slot-set! M 'top
+               (max 0 (min (slot-ref M 'top) (- (tui-list-menu-length M) h))))
+    (clamp-left! M)))
+
+(define (scroll-sideways! M delta)
+  (let ([old (slot-ref M 'left)])
+    (slot-set! M 'left (+ old delta))
+    (clamp-left! M)
+    (unless (= old (slot-ref M 'left))
+      (widget-render! M))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Drawing
+
+(define (string-drop-width str n)
+  "Return STR without its first N columns.  A wide character cut in
+two is replaced by a space."
+  (let loop ([i 0] [w 0])
+    (cond
+     [(>= w n)
+      (string-append (make-string (- w n) #\space) (substring str i))]
+     [(>= i (string-length str)) ""]
+     [else
+      (loop (1+ i) (+ w (string-width (string (string-ref str i)))))])))
+
+(define (fit-label label left width)
+  "Return the part of LABEL shown in WIDTH columns when scrolled LEFT
+columns sideways, padded with spaces to WIDTH, with an ellipsis where
+text is cut off."
+  (if (<= width 0)
+      ""
+      (fit-label* label left width)))
+
+(define (fit-label* label left width)
+  (let* ([shown (string-drop-width label left)]
+         [cut-left (and (positive? left)
+                        (positive? (string-width label)))]
+         [cut-right (> (string-width shown) width)]
+         [shown (if cut-right
+                    (string-append (string-trim-right-to-width shown (1- width)) "…")
+                    shown)]
+         ;; A label scrolled out of sight altogether still shows the
+         ;; ellipsis, so the entry does not look empty.
+         [shown (if cut-left
+                    (string-append "…" (string-drop-width shown 1))
+                    shown)])
+    (string-append shown (make-string (max 0 (- width (string-width shown))) #\space))))
+
+(define (draw-line M pan y x width str fg bg)
+  (when (positive? width)
+    (attr-set! pan (widget-attributes M) (color-indices-get-color-pair-index fg bg))
+    (addstr pan str #:y y #:x x)))
+
+(define-method (widget-draw (M <tui-list-menu>) coords)
+  (let* ([pan (widget-panel M)]
+         [y0 (coords-get-start-y coords)]
+         [x0 (coords-get-start-x coords)]
+         [h (coords-get-height coords)]
+         [w (text-width M)]
+         [top (slot-ref M 'top)]
+         [left (slot-ref M 'left)]
+         [fg (widget-text-color M)]
+         [bg (widget-bg-color M)]
+         [hl (if (widget-focused? M)
+                 fg
+                 (or (slot-ref M 'unfocused-highlight-color) fg))]
+         [lst (entries M)]
+         [n (length lst)])
+    (do ([row 0 (1+ row)]) ((>= row h))
+      (let ([i (+ top row)])
+        (when (< i n)
+          (let* ([e (list-ref lst i)]
+                 [str (fit-label (entry-label e) left w)])
+            (cond
+             [(eqv? i (current M))
+              (draw-line M pan (+ y0 row) x0 w str
+                         (if (entry-enabled? e) bg (slot-ref M 'disabled-color))
+                         hl)]
+             [(entry-enabled? e)
+              (draw-line M pan (+ y0 row) x0 w str fg bg)]
+             [else
+              (draw-line M pan (+ y0 row) x0 w str (slot-ref M 'disabled-color) bg)])))))
+    ;; The scroll markers.
+    (when (and (overflows? M) (positive? h))
+      (when (positive? top)
+        (draw-line M pan y0 (+ x0 w) 1 "↑" fg bg))
+      (when (< (+ top h) n)
+        (draw-line M pan (+ y0 h -1) (+ x0 w) 1 "↓" fg bg)))))
+
+(define-method (widget-prepare! (M <tui-list-menu>))
+  ;; The size may have changed.
+  (scroll-to-current! M))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Events
+
+(define (handle-key M c)
+  "Act on the key C.  Return #t if the menu used it."
+  (let ([h (max 1 (view-height M))])
+    (define (go delta)
+      (let ([i (step M delta)])
+        (when i (move-to! M i))
+        #t))
+    (cond
+     [(null? (entries M)) #f]
+     [(eqv? c KEY_UP) (go -1)]
+     [(eqv? c KEY_DOWN) (go 1)]
+     [(eqv? c KEY_PPAGE) (go (- h))]
+     [(eqv? c KEY_NPAGE) (go h)]
+     [(eqv? c KEY_HOME) (go (- (tui-list-menu-length M)))]
+     [(eqv? c KEY_END) (go (tui-list-menu-length M))]
+     [(eqv? c KEY_LEFT) (scroll-sideways! M (- (slot-ref M 'scroll-step))) #t]
+     [(eqv? c KEY_RIGHT) (scroll-sideways! M (slot-ref M 'scroll-step)) #t]
+     [(or (eqv? c KEY_ENTER) (eqv? c #\newline) (eqv? c #\return))
+      (tui-list-menu-select! M)
+      #t]
+     [else #f])))
+
+(define (handle-mouse M m)
+  "Act on the mouse event M, a list (ID X Y Z BUTTONS).  Return #t if
+the menu used it."
+  (let ([pos (mouse-trafo (widget-panel M) (third m) (second m) #f)]
+        [buttons (fifth m)])
+    (and pos
+         (let* ([content (widget-content-coords M)]
+                [row (- (car pos) (coords-get-start-y content))]
+                [col (- (cadr pos) (coords-get-start-x content))])
+           (enqueue-symbolic-action 'focus-request M)
+           (cond
+            [(logtest buttons BUTTON4_PRESSED)
+             (let ([i (step M -1)]) (when i (move-to! M i)))]
+            [(logtest buttons BUTTON5_PRESSED)
+             (let ([i (step M 1)]) (when i (move-to! M i)))]
+            [(and (logtest buttons (logior BUTTON1_CLICKED BUTTON1_PRESSED))
+                  (< -1 row (coords-get-height content))
+                  (< -1 col (coords-get-width content)))
+             (let ([i (+ (slot-ref M 'top) row)])
+               (when (and (< i (tui-list-menu-length M))
+                          (entry-enabled? (list-ref (entries M) i)))
+                 (move-to! M i)
+                 (tui-list-menu-select! M)))])
+           ;; A click anywhere on the menu is used up, so that widgets
+           ;; underneath do not get it.
+           #t))))
+
+(define-method (widget-handle-event (M <tui-list-menu>) event)
+  (cond
+   [(kbd-event? event)
+    (handle-key M (event-get-data event))]
+   [(mouse-event? event)
+    (handle-mouse M (event-get-data event))]
+   [else
+    (next-method)]))

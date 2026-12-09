@@ -99,9 +99,13 @@ before Phase 1.
 
 ## Phase 2: Plain TUI widgets, in dependency order
 
-1. [ ] List Menu (finish `list-menu.scm` on the ncurses menu library):
-       an unbordered scrolling list with ↑/↓ overflow markers, and a
-       bordered fixed-height list with disabled items.
+1. [x] List Menu (`tui-list-menu.scm`): one-line entries, given as
+       strings or as lists of a string and keywords (`#:disabled`,
+       `#:data`); disabled entries; scrolling up and down with ↑/↓
+       markers, and sideways for wide entries; optional border; API
+       to add, remove, enable and disable entries; keyboard focus and
+       mouse.  Drawn directly rather than with the ncurses menu
+       library, which cannot scroll sideways or draw the markers.
 2. [ ] Alphabetized List Menu (List Menu with sorting on).
 3. [ ] Description Menu: item and short description on one line.
 4. [ ] Info Menu: list on the left, wrapped long description of the

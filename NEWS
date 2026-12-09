@@ -2,6 +2,14 @@ pip-tui NEWS                                              -*- outline -*-
 
 * Version 0.1.1
 
+- New widget: tui-list-menu, a scrolling list of one-line entries.
+  Entries can be disabled, added, removed, enabled and disabled; the
+  list scrolls up and down and, for wide entries, sideways.  It works
+  with the keyboard focus and the mouse.  See
+  examples/tui-list-menu-demo.scm.
+- A widget that is clicked can ask for the keyboard focus with the
+  symbolic action (focus-request . WIDGET).
+
 - Audio is optional.  `make' builds (pip-tui pulseaudio) and, when
   libpulse is installed, its extension; `make audio' builds only those.
   Without the extension the module still loads and its procedures make
