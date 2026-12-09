@@ -36,6 +36,15 @@
 (test-equal "render: also before a newline"
   '("abcd" "efghij" "xy")
   (string-render "abcd efghij\nxy" 4 10 'none #f))
+(test-equal "render: a line broken after a hyphen takes as much as fits"
+  '("ab-" "cd-ef")
+  (string-render "ab-cd-ef" 4 5 'none #f))
+(test-equal "render: wide characters break where they fit"
+  '("世界" "你好" "世界")
+  (string-render "世界你好世界" 4 5 'none #f))
+(test-equal "render: blank lines are kept"
+  '("a" "" "b")
+  (string-render "a\n\nb" 4 5 'none #f))
 
 (test-equal "find brace pairs" '((1 3) (6 8))
   (string-find-brace-pairs "a[b]cd[e]" #\[ #\]))
