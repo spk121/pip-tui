@@ -59,14 +59,17 @@
    an element of the list.
 
    Returns the selected item.
-** TODO ncurses menu - key value list
+** DONE ncurses menu - key value list
+   Implemented as tui-description-menu.
    Param: an alist
 
    Like the LIST, but, with two columns, a key and
    a description.
 
    Returns selected item.
-** TODO ncurses menu with explanation
+** DONE ncurses menu with explanation
+   Implemented as tui-info-menu, which wraps each value under its key
+   rather than showing the current one beside the list.
    Param: an alist
 
    Like the LIST, but, On the left side, the keys of the line, one per

@@ -43,6 +43,21 @@
 ;;; Procedures that take an entry REF accept either its index, counting
 ;;; from 0, or its label, which means the first entry with that label.
 
+;;; Description and info menus
+;;;
+;;; A description menu is a list menu with two columns: each entry has
+;;; a label, called its key, and a value.  Its entries may also be
+;;; given as pairs or as lists with the value after the key:
+;;;
+;;;   '(("Strength" . "5") ("Perception" "7" #:disabled #t) "Luck")
+;;;
+;;; The keys are in a column as wide as the widest key, but no more
+;;; than half the menu, or #:key-width columns; the values follow after
+;;; #:column-gap columns.  In a description menu each value is on one
+;;; line, and is cut off or scrolled sideways if it is too wide.  An
+;;; info menu, made with tui-info-menu-new or #:wrap? #t, word-wraps
+;;; long values instead, so its entries may each take several lines.
+;;;
 ;;; Alphabetical order
 ;;;
 ;;; With #:alphabetical? #t the entries are kept sorted by label, also
@@ -73,6 +88,13 @@
 ;;; alphabetical?              #t to keep the entries in alphabetical
 ;;;                            order
 ;;; collation                  the alphabetical order; see above
+;;;
+;;; Properties of description and info menus, in addition:
+;;;
+;;; key-width        columns for the keys, or #f to fit the widest key
+;;; column-gap       columns between the keys and the values
+;;; value-alignment  'left or 'right
+;;; wrap?            #t to word-wrap long values, as an info menu does
 
 (define-module (pip-tui tui-list-menu)
   #:use-module (srfi srfi-1)
@@ -103,6 +125,8 @@
             tui-list-menu-index
             tui-list-menu-label
             tui-list-menu-data
+            tui-list-menu-value
+            tui-list-menu-set-value!
             tui-list-menu-enabled?
             tui-list-menu-enable!
             tui-list-menu-disable!
@@ -120,28 +144,50 @@
             tui-list-menu-alphabetical?
             tui-list-menu-set-alphabetical!
             tui-list-menu-collation
-            tui-list-menu-set-collation!))
+            tui-list-menu-set-collation!
+
+            <tui-description-menu>
+            tui-description-menu?
+            tui-description-menu-new
+            tui-info-menu-new
+            tui-description-menu-key-width
+            tui-description-menu-set-key-width!
+            tui-description-menu-column-gap
+            tui-description-menu-set-column-gap!
+            tui-description-menu-value-alignment
+            tui-description-menu-set-value-alignment!
+            tui-description-menu-wrap?
+            tui-description-menu-set-wrap!))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Entries
 
 (define-record-type <entry>
-  (make-entry label enabled data)
+  (make-entry label enabled data value)
   entry?
   (label entry-label)
   (enabled entry-enabled? set-entry-enabled!)
-  (data entry-data))
+  (data entry-data)
+  (value entry-value set-entry-value!))
 
 (define (->entry x)
-  "Make an entry from X, a string or a list of a string and keywords."
+  "Make an entry from X: a string; a pair of strings, the label and the
+value; or a list of a string, an optional value string, and keywords."
   (cond
    [(string? x)
-    (make-entry x #t #f)]
+    (make-entry x #t #f #f)]
+   [(and (pair? x) (string? (car x)) (string? (cdr x)))
+    (make-entry (car x) #t #f (cdr x))]
    [(and (pair? x) (string? (car x)))
-    (let loop ([plist (cdr x)] [disabled #f] [data #f])
+    (let loop ([plist (if (and (pair? (cdr x)) (string? (cadr x)))
+                          (cddr x)
+                          (cdr x))]
+               [disabled #f]
+               [data #f])
       (cond
        [(null? plist)
-        (make-entry (car x) (not disabled) data)]
+        (make-entry (car x) (not disabled) data
+                    (and (pair? (cdr x)) (string? (cadr x)) (cadr x)))]
        [(and (keyword? (car plist)) (pair? (cdr plist)))
         (case (car plist)
           [(#:disabled) (loop (cddr plist) (cadr plist) data)]
@@ -150,7 +196,7 @@
        [else
         (error "tui-list-menu: bad entry" x)]))]
    [else
-    (make-entry (->string x) #t #f)]))
+    (make-entry (->string x) #t #f #f)]))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Class
@@ -233,6 +279,16 @@ menu M, or #f if there is no such entry."
 (define (tui-list-menu-data M ref)
   "Return the #:data value of the entry REF of the list menu M, or #f."
   (entry-data (ref->entry M ref "tui-list-menu-data")))
+
+(define (tui-list-menu-value M ref)
+  "Return the value of the entry REF of the menu M, or #f if it has
+none."
+  (entry-value (ref->entry M ref "tui-list-menu-value")))
+
+(define (tui-list-menu-set-value! M ref value)
+  "Set the value of the entry REF of the menu M to the string VALUE."
+  (set-entry-value! (ref->entry M ref "tui-list-menu-set-value!") value)
+  (update! M))
 
 (define (tui-list-menu-enabled? M ref)
   "Return #t if the entry REF of the list menu M can be chosen."
@@ -725,3 +781,88 @@ the menu used it."
     (handle-mouse M (event-get-data event))]
    [else
     (next-method)]))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Description and info menus
+
+(define-class <tui-description-menu> (<tui-list-menu>)
+  (key-width #:init-keyword #:key-width #:init-value #f)
+  (column-gap #:init-keyword #:column-gap #:init-value 2)
+  (value-alignment #:init-keyword #:value-alignment #:init-value 'left)
+  (wrap #:init-keyword #:wrap? #:init-value #f)
+  ;; The width of the key column, worked out for some entries and
+  ;; menu width: (ENTRIES WIDTH . KEY-COLUMN-WIDTH).
+  (key-column-cache #:init-value #f))
+
+(define (tui-description-menu? x)
+  (is-a? x <tui-description-menu>))
+
+(define (tui-description-menu-new y x height width entries . properties)
+  "Create a description menu of HEIGHT lines and WIDTH columns with its
+top-left corner at line Y, column X, showing ENTRIES, each a key and a
+one-line value.  PROPERTIES are keywords and values, as for
+tui-list-menu-new, plus #:key-width, #:column-gap, #:value-alignment
+and #:wrap?."
+  (let ([M (apply make <tui-description-menu>
+                  #:y y #:x x #:height height #:width width
+                  properties)])
+    (tui-list-menu-set-entries! M entries)
+    M))
+
+(define (tui-info-menu-new y x height width entries . properties)
+  "Create a description menu, as tui-description-menu-new does, that
+word-wraps long values, so that an entry may take several lines."
+  (apply tui-description-menu-new y x height width entries
+         #:wrap? #t properties))
+
+(define-widget-property key-width
+  tui-description-menu-key-width tui-description-menu-set-key-width!)
+(define-widget-property column-gap
+  tui-description-menu-column-gap tui-description-menu-set-column-gap!)
+(define-widget-property value-alignment
+  tui-description-menu-value-alignment tui-description-menu-set-value-alignment!)
+(define-widget-property wrap
+  tui-description-menu-wrap? tui-description-menu-set-wrap!)
+
+(define (key-column-width M width)
+  "The width of the key column of the description menu M when it is
+WIDTH columns wide."
+  (or (slot-ref M 'key-width)
+      (let ([cache (slot-ref M 'key-column-cache)])
+        (if (and cache (eq? (car cache) (entries M)) (= (cadr cache) width))
+            (cddr cache)
+            (let ([kw (min (quotient width 2)
+                           (fold (lambda (e acc) (max acc (string-width (entry-label e))))
+                                 0 (entries M)))])
+              (slot-set! M 'key-column-cache (cons* (entries M) width kw))
+              kw)))))
+
+(define (pad-to str width alignment)
+  (if (eq? alignment 'right)
+      (string-pad-beginning-to-width str width)
+      str))
+
+(define-method (list-menu-entry-lines (M <tui-description-menu>) e width)
+  (let* ([kw (min width (key-column-width M width))]
+         [gap (slot-ref M 'column-gap)]
+         [vw (max 0 (- width kw gap))]
+         [key (fit-label (entry-label e) 0 kw)]
+         [value (or (entry-value e) "")]
+         [align (slot-ref M 'value-alignment)])
+    (cond
+     [(zero? vw)
+      (list key)]
+     [(slot-ref M 'wrap)
+      (let ([lines (string-render value 4 vw #f #f)]
+            [indent (make-string (+ kw gap) #\space)])
+        (if (null? lines)
+            (list key)
+            (cons (string-append key (make-string gap #\space)
+                                 (pad-to (car lines) vw align))
+                  (map (lambda (line) (string-append indent (pad-to line vw align)))
+                       (cdr lines)))))]
+     [else
+      (list (string-append key (make-string gap #\space)
+                           (if (<= (string-width value) vw)
+                               (pad-to value vw align)
+                               value)))])))

@@ -110,9 +110,11 @@ before Phase 1.
        option, with `tui-alphabetical-list-menu-new` as a shorthand.
        `#:collation` picks the current locale's order, a named
        locale's, or Unicode code point order.
-3. [ ] Description Menu: item and short description on one line.
-4. [ ] Info Menu: list on the left, wrapped long description of the
-       selected item on the right (reuses Label).
+3. [x] Description Menu: a List Menu with two columns, keys and
+       one-line values (`tui-description-menu-new`).
+4. [x] Info Menu: a Description Menu that word-wraps long values, so
+       entries may take several lines (`tui-info-menu-new`, or
+       `#:wrap? #t`).
 5. [ ] Button widget, then Message Dialog: wrapped, centred text in a
        frame with one or two buttons, highlighted on hover or focus.
 6. [ ] Notebook (tabs): shows the panel group of the chosen tab and

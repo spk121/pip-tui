@@ -10,6 +10,10 @@ pip-tui NEWS                                              -*- outline -*-
 - List menus can keep their entries in alphabetical order, by the
   current locale, a named locale or Unicode code points:
   #:alphabetical? and #:collation, or tui-alphabetical-list-menu-new.
+- New widgets: description menus, two-column list menus of keys and
+  one-line values, and info menus, whose long values word-wrap so that
+  entries take several lines.  tui-description-menu-new and
+  tui-info-menu-new.  See examples/tui-info-menu-demo.scm.
 - A widget that is clicked can ask for the keyboard focus with the
   symbolic action (focus-request . WIDGET).
 
