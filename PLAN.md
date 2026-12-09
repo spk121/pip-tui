@@ -115,8 +115,11 @@ before Phase 1.
 4. [x] Info Menu: a Description Menu that word-wraps long values, so
        entries may take several lines (`tui-info-menu-new`, or
        `#:wrap? #t`).
-5. [ ] Button widget, then Message Dialog: wrapped, centred text in a
-       frame with one or two buttons, highlighted on hover or focus.
+5. [x] Button widget (`tui-button.scm`), then Message Dialog
+       (`tui-dialog.scm`): wrapped, centred paragraphs in an optional
+       frame with zero, one or two buttons, highlighted on hover or
+       focus; with no buttons, an [x] at the top right closes it.
+       `tui-dialog-open!` makes a dialog modal.
 6. [ ] Notebook (tabs): shows the panel group of the chosen tab and
        hides the rest.
 7. [ ] Text Entry: multi-line editing with OK / Cancel.

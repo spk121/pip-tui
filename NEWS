@@ -19,6 +19,10 @@ pip-tui NEWS                                              -*- outline -*-
 - New widget: tui-button, pressed with Enter, Space or a click, and
   highlighted while it has the focus or the mouse pointer is over it.
   It sends (button-press LABEL BUTTON).
+- New widget: tui-dialog, a message of word-wrapped paragraphs with
+  zero, one or two buttons, or an [x] to close it if it has none.
+  tui-dialog-open! makes it modal; it sends (dialog-close INDEX LABEL
+  DIALOG).  See examples/tui-dialog-demo.scm.
 
 - Audio is optional.  `make' builds (pip-tui pulseaudio) and, when
   libpulse is installed, its extension; `make audio' builds only those.
