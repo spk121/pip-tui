@@ -1,0 +1,280 @@
+;;; (pip-tui radio) -- radio stations on the audio engine's music
+
+;;; A station is a list of sound files, played in turn and round again.
+;;; The radio plays one station at a time as the music of
+;;; (pip-tui audio):
+;;;
+;;;   (define jazz (make-station "Jazz" '("a.ogg" "b.flac" "c.wav")))
+;;;   (define news (make-station "News" news-files #:mode 'live))
+;;;   (radio-tune! jazz)
+;;;   (radio-skip!)
+;;;   (radio-tune! news)
+;;;   (radio-off!)
+;;;
+;;; A station's place is a song and how far into it, which
+;;; (station-place STATION) returns as (INDEX . SECONDS).  How a
+;;; station keeps its place while the radio is tuned elsewhere is its
+;;; mode:
+;;;
+;;; - resume, the default, picks up where the station was left.
+;;;
+;;; - live behaves as if the station had kept playing all along.  Its
+;;;   place is the time since its epoch, by its clock, modulo the
+;;;   length of the playlist, however many times round that is.  By
+;;;   default the epoch is 0 and the clock is the time of day, so a
+;;;   live station is at the same place in every program that has it,
+;;;   and in every run.  Skipping a song moves the station's timeline
+;;;   on, so that the next song starts now.
+;;;
+;;; Songs whose length cannot be read from their file are left out.
+;;;
+;;; The radio queues each song as the one before starts, so that they
+;;; play with no gap, and it learns that one has started from the
+;;; engine's events.  So it needs the events taken: the action from
+;;; audio-idle-handler does that, or a call to audio-take-events.  If
+;;; they are not taken for longer than a song, the music stops at its
+;;; end, and when they are, the radio starts again: a resume station at
+;;; the next song, a live station where its clock says.
+
+(define-module (pip-tui radio)
+  #:use-module (srfi srfi-1)
+  #:use-module (srfi srfi-9)
+  #:use-module (pip-tui audio)
+  #:export (make-station
+            station?
+            station-name
+            station-mode
+            station-songs
+            station-place
+            station-length
+            radio-tune!
+            radio-skip!
+            radio-off!
+            radio-station))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Stations
+
+(define-record-type <station>
+  (%make-station name mode songs durations starts length epoch clock shift place)
+  station?
+  (name station-name)
+  (mode station-mode)
+  (songs songs-vector)                  ; paths that can be played
+  (durations durations)                 ; seconds, exact
+  (starts starts)                       ; where each starts in the playlist
+  (length station-length)               ; seconds, exact
+  (epoch station-epoch)
+  (clock station-clock)
+  (shift station-shift set-station-shift!) ; live: seconds skipped
+  (place saved-place set-saved-place!))    ; resume: (INDEX . SECONDS)
+
+(define (time-of-day)
+  (let ((t (gettimeofday)))
+    (+ (car t) (/ (cdr t) 1000000))))
+
+(define* (make-station name songs #:key (mode 'resume) (epoch 0)
+                       (clock time-of-day))
+  "Make a station called NAME, which plays SONGS, a list of sound file
+names, in turn.  MODE is resume or live.  A live station's place is
+the time in seconds since EPOCH, as (CLOCK) gives it, modulo the
+playlist's length."
+  (unless (memq mode '(resume live))
+    (error "make-station: the mode is neither resume nor live:" mode))
+  (let* ((known (filter-map (lambda (path)
+                              (let ((d (sound-file-duration path)))
+                                (and d (positive? d) (cons path d))))
+                            songs))
+         (durs (map cdr known))
+         (starts (let loop ((ds durs) (at 0) (acc '()))
+                   (if (null? ds)
+                       (reverse acc)
+                       (loop (cdr ds) (+ at (car ds)) (cons at acc))))))
+    (%make-station name mode
+                   (list->vector (map car known))
+                   (list->vector durs)
+                   (list->vector starts)
+                   (apply + durs)
+                   epoch clock 0 (cons 0 0))))
+
+(define (station-songs station)
+  "Return the files the station plays, leaving out those whose length
+could not be read."
+  (vector->list (songs-vector station)))
+
+(define (song-count station)
+  (vector-length (songs-vector station)))
+
+(define (song station i) (vector-ref (songs-vector station) i))
+(define (duration station i) (vector-ref (durations station) i))
+
+(define (next-index station i)
+  (modulo (1+ i) (song-count station)))
+
+(define (live-offset station)
+  "Where the live STATION is in its playlist now, from 0 up to its
+length."
+  (let ((len (station-length station))
+        (t (+ (- ((station-clock station)) (station-epoch station))
+              (station-shift station))))
+    ;; Exact, and right however many times round the playlist T is.
+    (- t (* len (floor (/ t len))))))
+
+(define (offset->place station offset)
+  (let loop ((i (1- (song-count station))))
+    (if (<= (vector-ref (starts station) i) offset)
+        (cons i (- offset (vector-ref (starts station) i)))
+        (loop (1- i)))))
+
+(define (live-place station)
+  (let ((place (offset->place station (live-offset station))))
+    ;; With an inexact clock, the offset can round to the very end.
+    (if (>= (cdr place) (duration station (car place)))
+        (cons (next-index station (car place)) 0)
+        place)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; The radio
+
+(define current #f)                     ; the station tuned, or #f
+(define ids '())                        ; engine ids of its songs: (ID . INDEX)
+(define playing #f)                     ; the id of the song heard, or #f
+(define queued #f)                      ; the id of the song queued, or #f
+(define failures 0)                     ; songs in a row that failed
+
+(define (radio-station)
+  "Return the station the radio is tuned to, or #f."
+  current)
+
+(define (heard-place)
+  "The place of the current station's song that is heard, or #f."
+  (let ((pos (music-position)))
+    (and pos
+         (let ((i (assv-ref ids (car pos))))
+           (and i (cons i (cdr pos)))))))
+
+(define (station-place station)
+  "Return STATION's place as (INDEX . SECONDS), where INDEX counts the
+songs of (station-songs STATION) from 0, or #f if it has none."
+  (cond
+   ((zero? (song-count station)) #f)
+   ((eq? (station-mode station) 'live) (live-place station))
+   ((and (eq? station current) (heard-place)))
+   (else (saved-place station))))
+
+(define (save-place!)
+  (when (and current (eq? (station-mode current) 'resume))
+    (let ((place (heard-place)))
+      (when place
+        (set-saved-place! current place)))))
+
+(define (remember! id i)
+  (when id
+    (set! ids (cons (cons id i) ids)))
+  id)
+
+(define* (play-place! place #:key (fade 0.01))
+  "Play the current station from PLACE."
+  (set! ids '())
+  (set! queued #f)
+  (set! playing
+        (remember! (music-play! (file-source (song current (car place))
+                                             #:start (cdr place))
+                                #:fade fade)
+                   (car place))))
+
+(define (start-station! fade)
+  (let ((place (station-place current)))
+    (if place
+        (play-place! place #:fade fade)
+        (begin
+          (music-stop! #:fade fade)
+          (set! ids '())
+          (set! playing #f)
+          (set! queued #f)))))
+
+(define* (radio-tune! station #:key (fade 0.01))
+  "Tune the radio to STATION, fading out what played over FADE seconds,
+and play the station from its place."
+  (unless (eq? station current)
+    (save-place!)
+    ;; What plays is no longer the station's.
+    (set! ids '())
+    (set! current station)
+    (set! failures 0)
+    (start-station! fade)))
+
+(define* (radio-skip! #:key (fade 0.01))
+  "Start the station's next song now."
+  (when (and current (positive? (song-count current)))
+    (let* ((place (station-place current))
+           (next (next-index current (car place))))
+      (when (eq? (station-mode current) 'live)
+        ;; Move the timeline on so that the next song starts now.
+        (set-station-shift! current
+                            (+ (station-shift current)
+                               (- (duration current (car place)) (cdr place)))))
+      (play-place! (cons next 0) #:fade fade))))
+
+(define* (radio-off! #:key (fade 0.01))
+  "Stop the radio, keeping the place of the station that played."
+  (when current
+    (save-place!)
+    (set! current #f)
+    (set! ids '())
+    (set! playing #f)
+    (set! queued #f)
+    (music-stop! #:fade fade)))
+
+(define (queue-after! i)
+  (let ((next (next-index current i)))
+    (set! queued (remember! (music-queue! (file-source (song current next)))
+                            next))))
+
+(define (radio-event event)
+  (when current
+    (let ((i (and (pair? (cdr event)) (assv-ref ids (cadr event)))))
+      (when i
+        (let ((id (cadr event)))
+          (case (car event)
+            ((audio-music-started)
+             (set! playing id)
+             (set! failures 0)
+             (when (eqv? id queued)
+               (set! queued #f))
+             (when (eq? (station-mode current) 'resume)
+               (set-saved-place! current (cons i 0)))
+             ;; If the song has already ended, the events were taken
+             ;; late, and its end starts the station again instead.
+             (let ((pos (music-position)))
+               (when (and pos (eqv? (car pos) id))
+                 (queue-after! i))))
+            ((audio-music-ended)
+             (let ((reason (caddr event)))
+               (set! ids (alist-delete id ids eqv?))
+               (when (eq? reason 'failed)
+                 (set! failures (1+ failures)))
+               (cond
+                ((memq reason '(stopped skipped)) #f)
+                ((> failures (song-count current))
+                 ;; Every song fails: stop trying.
+                 (set! playing #f)
+                 (set! queued #f))
+                ((eqv? id queued)
+                 ;; The song queued could not be played: queue the
+                 ;; next, which plays at once if nothing does.
+                 (queue-after! i))
+                ((and (eqv? id playing) (not queued))
+                 ;; The song ended before the next was queued, because
+                 ;; the events were not taken in time.
+                 ;; Or it could not be played, and the next song is
+                 ;; played instead.
+                 (set! playing #f)
+                 (if (and (eq? (station-mode current) 'live)
+                          (eq? reason 'finished))
+                     (start-station! 0.01)
+                     (play-place! (cons (next-index current i) 0))))
+                ((eqv? id playing)
+                 (set! playing #f)))))))))))
+
+(add-hook! audio-event-hook radio-event)

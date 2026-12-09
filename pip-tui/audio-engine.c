@@ -130,6 +130,26 @@ dec_close (ae_decoder *d)
   d->raw = NULL;
 }
 
+int
+ae_file_length (const char *path, int64_t *frames, int *rate)
+{
+  SF_INFO info;
+  SNDFILE *sf;
+
+  memset (&info, 0, sizeof info);
+  sf = sf_open (path, SFM_READ, &info);
+  if (!sf)
+    return 0;
+  sf_close (sf);
+  /* A format whose length is not in its header reads as SF_COUNT_MAX.  */
+  if (info.channels < 1 || info.samplerate < 1 || info.frames <= 0
+      || info.frames == SF_COUNT_MAX)
+    return 0;
+  *frames = info.frames;
+  *rate = info.samplerate;
+  return 1;
+}
+
 /* Open PATH, at frame START of its 48 kHz version.  */
 static int
 dec_open (ae_decoder *d, const char *path, int64_t start, char *err, size_t errlen)

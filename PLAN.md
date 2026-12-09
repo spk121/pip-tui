@@ -224,8 +224,11 @@ Phase 3 is complete; it ends at version 0.1.2.
         time, two loop slots.  Done with the two steps above, and
         checked by ear: recorded from a null sink, every sound is at
         its frequency and time.
-  - [ ] Music and voice: file sources, the next-source slot, ducking;
+  - [x] Music and voice: file sources, the next-source slot, ducking;
         `(pip-tui radio)` with stations that resume or play live.
+        `tests/test-radio.scm` checks a live station tuned in after
+        many times round its playlist, and after its events were not
+        taken for longer than a song.
   - [ ] Chiptune source: the current generator with 8 voices, notes on
         the source's timeline, and the commit point.
   - [ ] Command source, for online streams through ffmpeg.
@@ -361,12 +364,23 @@ made in one of two modes, chosen by the program:
 - **live** behaves as if the station had kept playing while the radio
   was tuned elsewhere.  Its place is the time since a start time,
   modulo the playlist's length, which needs each song's duration from
-  libsndfile.
+  libsndfile.  The time away may be any number of times round the
+  playlist, so the place is worked out in exact arithmetic, never by
+  stepping through songs.  By default the start time is 0 by the time
+  of day, so a live station is at the same place in every run.
+  Skipping a song moves the station's timeline on.
 
 Tuning to a station asks the engine for the current station's place
 and saves it, then starts the new station at its own place, with a
 short fade.  Skipping starts the next song now.  A stream station
 reconnects when it is tuned again.
+
+The radio queues each song as the one before starts, so it depends on
+the engine's events being taken, which `audio-event-hook` lets it see
+whoever takes them.  If they are not taken for longer than a song, the
+music stops; when they are, a resume station plays its next song, and
+a live station starts again where its clock says, which may be many
+times round the playlist.
 
 ### Voice
 

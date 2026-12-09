@@ -114,6 +114,19 @@ g_sample_load (SCM path)
 }
 
 static SCM
+g_file_duration (SCM path)
+{
+  int64_t frames;
+  int rate;
+  char *p = scm_to_locale_string (path);
+  int ok = ae_file_length (p, &frames, &rate);
+  free (p);
+  if (!ok)
+    return SCM_BOOL_F;
+  return scm_divide (scm_from_int64 (frames), scm_from_int (rate));
+}
+
+static SCM
 g_sample_frames (SCM obj)
 {
   return scm_from_int64 (ae_sample_length (scm_to_sample (obj)));
@@ -473,6 +486,7 @@ pip_audio_init (void)
   scm_c_define_gsubr ("%audio-take-events", 0, 0, 0, g_take_events);
   scm_c_define_gsubr ("%sample-load", 1, 0, 0, g_sample_load);
   scm_c_define_gsubr ("%sample-frames", 1, 0, 0, g_sample_frames);
+  scm_c_define_gsubr ("%file-duration", 1, 0, 0, g_file_duration);
   scm_c_define_gsubr ("%effect-play", 4, 0, 0, g_effect_play);
   scm_c_define_gsubr ("%effects-time", 0, 0, 0, g_effects_time);
   scm_c_define_gsubr ("%loop-start", 4, 0, 0, g_loop_start);

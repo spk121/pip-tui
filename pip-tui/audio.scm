@@ -25,7 +25,8 @@
 ;;; (audio-take-events) returns: (audio-music-started ID),
 ;;; (audio-music-ended ID REASON), (audio-voice-started ID) and
 ;;; (audio-voice-ended ID REASON), where REASON is finished, stopped,
-;;; skipped or failed.
+;;; skipped or failed.  audio-event-hook is run with each event as it
+;;; is taken, which is how (pip-tui radio) follows the music.
 ;;;
 ;;; (audio-open) connects the engine to the sound server, through
 ;;; PulseAudio, and (audio-close) disconnects it.  The audio runs on
@@ -59,7 +60,9 @@
             audio-state
             audio-underflows
             audio-take-events
+            audio-event-hook
             audio-idle-handler
+            sound-file-duration
 
             sample-load!
             sample-loaded?
@@ -121,6 +124,7 @@ procedure does nothing."
     (%audio-take-events . ,(lambda () '()))
     (%sample-load . ,(lambda (path) path))
     (%sample-frames . ,(lambda (s) 0))
+    (%file-duration . ,(lambda (path) #f))
     (%effect-play . ,(lambda args *unspecified*))
     (%effects-time . ,(lambda () 0))
     (%loop-start . ,(lambda args *unspecified*))
@@ -152,6 +156,7 @@ procedure does nothing."
 (define %audio-take-events (engine '%audio-take-events))
 (define %sample-load (engine '%sample-load))
 (define %sample-frames (engine '%sample-frames))
+(define %file-duration (engine '%file-duration))
 (define %effect-play (engine '%effect-play))
 (define %effects-time (engine '%effects-time))
 (define %loop-start (engine '%loop-start))
@@ -195,10 +200,22 @@ one of music, voice, ambient and effects, since audio-open.  The music
 and voice count only while a source is heard."
   (%audio-underflows-of stream))
 
+(define audio-event-hook
+  ;; Run with each event as audio-take-events takes it, so that a
+  ;; module such as (pip-tui radio) sees the events whoever takes them.
+  (make-hook 1))
+
 (define (audio-take-events)
   "Return the events that have happened since the last call, oldest
-first."
-  (%audio-take-events))
+first, after running audio-event-hook with each."
+  (let ((events (%audio-take-events)))
+    (for-each (lambda (e) (run-hook audio-event-hook e)) events)
+    events))
+
+(define (sound-file-duration path)
+  "Return the length of the sound file PATH in seconds, as an exact
+number, from its header, or #f if it cannot be read or does not say."
+  (%file-duration path))
 
 (define (main-loop-send)
   ;; The TUI main loop's enqueue-symbolic-action, if it is loaded.

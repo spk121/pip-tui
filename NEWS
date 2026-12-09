@@ -13,6 +13,11 @@ pip-tui NEWS                                              -*- outline -*-
   its events to the TUI main loop.  It is built by `make audio` when
   libsndfile and libsamplerate are installed, and plays only when
   libpulse is installed too.
+- New module (pip-tui radio): stations that play a list of sound files
+  in turn as the music, with no gap between songs.  A station resumes
+  where it was left, or plays live, as if it had played all along: its
+  place is the time since its epoch modulo the playlist's length,
+  however many times round that is.
 
 * Version 0.1.2 (end of Phase 3; not an official release)
 

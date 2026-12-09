@@ -75,6 +75,9 @@ int ae_take_event (ae_engine *e, ae_event *ev);
 /* Samples: sounds decoded into memory, at 48 kHz in stereo.  A sample
    is counted: the engine holds a reference while it plays one.  */
 ae_sample *ae_sample_load (const char *path, char *err, size_t errlen);
+/* Read the length of the sound file PATH, in frames at its own RATE,
+   from its header.  Return 0 if it cannot be read or is not known.  */
+int ae_file_length (const char *path, int64_t *frames, int *rate);
 ae_sample *ae_sample_from_frames (const float *frames, int64_t length);
 void ae_sample_ref (ae_sample *s);
 void ae_sample_unref (ae_sample *s);
