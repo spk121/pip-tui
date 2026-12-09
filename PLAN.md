@@ -128,8 +128,9 @@ before Phase 1.
        and multi-line (`tui-text-area.scm`) with OK / Cancel.
 8. [x] Form (`tui-form.scm`): built from a simple Scheme description of the fields on
        the ncurses form library, returning the values as an alist.
-9. [ ] Demo shell: one Pip-Boy-style app using Notebook, Menu Bar,
-       lists, Label and Progress Bar.
+9. [x] Demo shell (`examples/pip-boy-demo.scm`): one Pip-Boy-style
+       app using Notebook, Menu Bar, lists, Label and Progress Bar,
+       and the Dialog, Text Entry and Form as well.
 
 ## Phase 3: Support libraries that are not multimedia
 
