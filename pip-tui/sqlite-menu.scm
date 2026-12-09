@@ -39,6 +39,7 @@
 ;;; same at once.
 
 (define-module (pip-tui sqlite-menu)
+  #:use-module (ice-9 format)
   #:use-module (ice-9 match)
   #:use-module (rnrs bytevectors)
   #:use-module (sqlite3)
@@ -63,13 +64,7 @@
    ((number? v) (number->string v))
    ((not v) "")
    ((bytevector? v)
-    (string-append
-     "X'"
-     (string-concatenate
-      (map (lambda (b)
-             (string-pad (string-upcase (number->string b 16)) 2 #\0))
-           (bytevector->u8-list v)))
-     "'"))
+    (format #f "X'~:@(~{~2,'0x~}~)'" (bytevector->u8-list v)))
    (else (format #f "~a" v))))
 
 (define (sqlite-query-rows db sql . args)
