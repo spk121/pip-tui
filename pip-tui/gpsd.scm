@@ -321,9 +321,11 @@ at HOST and PORT within TIMEOUT seconds, or #f."
                  #f tpvs))))
 
 (define (better a b)
+  ;; The better of an earlier report A and a later one B: the one with
+  ;; the higher mode, or the later if they are as good.
   (cond ((not a) b)
         ((not b) a)
-        ((> (tpv-mode b) (tpv-mode a)) b)
+        ((>= (tpv-mode b) (tpv-mode a)) b)
         (else a)))
 
 (define* (gpsd-fix #:key

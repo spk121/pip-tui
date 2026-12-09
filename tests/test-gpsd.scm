@@ -223,6 +223,14 @@
       (assq-ref v 'mode))
     (test-assert "at the timeout" (< 0.5 t 1.5))))
 
+(test-equal "of reports as good, gives the latest"
+  "2026-12-09T17:00:01.000Z"
+  (assq-ref (gpsd-fix #:host "127.0.0.1" #:timeout 0.8
+                      #:port (gpsd-with-receiver
+                              (list tpv-no-fix)
+                              (list "{\"class\":\"TPV\",\"device\":\"/dev/ttyUSB0\",\"mode\":1,\"time\":\"2026-12-09T17:00:01.000Z\"}")))
+            'time))
+
 (test-equal "with several receivers, gives the best fix"
   "/dev/ttyUSB0"
   (assq-ref (gpsd-fix #:host "127.0.0.1"
