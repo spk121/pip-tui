@@ -175,3 +175,21 @@
       (test-equal "then refreshes the menu"
         '("Bobby pin" "Jet" "Mentats" "RadAway" "Stimpak") (labels m)))
     (sqlite-close db)))
+
+;; A change shown inside a transaction, then rolled back.  ROLLBACK
+;; changes neither data_version nor total_changes.
+(with-test-screen (12 40)
+  (let ((db (new-db))
+        (m (tui-list-menu-new 0 0 6 30 '())))
+    (tui-list-menu-attach-query! m db "select name from items order by id")
+    (sqlite-exec db "begin; update items set name = 'Psycho' where id = 1")
+    (test-equal "a refresh inside a transaction shows its changes" #t
+      (tui-list-menu-refresh! m))
+    (test-equal "the changed entry" "Psycho" (car (labels m)))
+    (sqlite-exec db "rollback")
+    (test-equal "a refresh after ROLLBACK syncs again" #t
+      (tui-list-menu-refresh! m))
+    (test-equal "and undoes them" "Stimpak" (car (labels m)))
+    (test-equal "after which nothing changes" #f (tui-list-menu-refresh! m))
+    (sqlite-close db)))
+

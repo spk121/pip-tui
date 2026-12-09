@@ -142,7 +142,7 @@ parameters, to the menu M, and fill the menu with its rows.
 tui-list-menu-refresh! and tui-list-menu-refresh-action keep it up to
 date.  Return the number of entries."
   (let ((version (sqlite-data-version db)))
-    (set! (menu-query M) (list db sql args version))
+    (set! (menu-query M) (list db sql args (baseline db version)))
     (apply tui-list-menu-populate! M db sql args)))
 
 (define (tui-list-menu-query M)
@@ -152,17 +152,37 @@ the SQL and its arguments, or #f if none is."
     ((db sql args version) (list db sql args))
     (#f #f)))
 
+(define (in-transaction? db)
+  "Whether a transaction is open on the database DB.  guile-sqlite3 has
+no sqlite3_get_autocommit, but BEGIN fails inside a transaction, and
+outside one BEGIN and COMMIT take no locks and change nothing."
+  (catch 'sqlite-error
+    (lambda ()
+      (sqlite-exec db "begin")
+      (sqlite-exec db "commit")
+      #f)
+    (lambda args #t)))
+
+(define (baseline db version)
+  ;; The data version to compare later ones with.  Inside a
+  ;; transaction there is none: the menu may show changes that a
+  ;; ROLLBACK will undo without changing the data version, so the menu
+  ;; is synced again at the next refresh.
+  (and (not (in-transaction? db)) version))
+
 (define* (tui-list-menu-refresh! M #:key force?)
   "If the database of the query attached to the menu M has changed
 since the menu was last filled, or if FORCE? is true, sync the menu
-with the query.  Return #t if it was synced."
+with the query.  Return #t if it was synced.  A menu filled while a
+transaction was open is synced at every refresh, until one happens
+outside a transaction, since a ROLLBACK cannot be noticed."
   (match (menu-query M)
     ((db sql args version)
      (let ((now-version (sqlite-data-version db)))
        (and (or force? (not (equal? version now-version)))
             (begin
               (apply tui-list-menu-sync! M db sql args)
-              (set! (menu-query M) (list db sql args now-version))
+              (set! (menu-query M) (list db sql args (baseline db now-version)))
               #t))))
     (#f #f)))
 
