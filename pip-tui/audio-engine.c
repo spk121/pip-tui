@@ -3,6 +3,7 @@
    See audio-engine.h for the threads and the lock.  */
 
 #include "audio-engine.h"
+#include "audio-chiptune.h"
 
 #include <math.h>
 #include <pthread.h>
@@ -95,6 +96,8 @@ ramp_done_at (const ae_ramp *r, float value)
 /* Decoding: any file libsndfile reads, as 48 kHz stereo.  */
 
 typedef struct {
+  int is_tune;
+  ae_tune_reader tune;
   SNDFILE *sf;
   int channels;
   SRC_STATE *src;               /* NULL if the file is at 48 kHz */
@@ -120,6 +123,12 @@ to_stereo (const float *raw, int channels, float *out, long frames)
 static void
 dec_close (ae_decoder *d)
 {
+  if (d->is_tune)
+    {
+      ae_tune_reader_close (&d->tune);
+      d->is_tune = 0;
+      return;
+    }
   if (d->sf)
     sf_close (d->sf);
   if (d->src)
@@ -205,10 +214,21 @@ dec_open (ae_decoder *d, const char *path, int64_t start, char *err, size_t errl
   return 1;
 }
 
-/* Decode up to MAX frames into OUT.  Return how many, or 0 at the end.  */
+static void
+dec_open_tune (ae_decoder *d, ae_tune *t, int64_t start)
+{
+  memset (d, 0, sizeof *d);
+  d->is_tune = 1;
+  ae_tune_reader_open (&d->tune, t, start);
+}
+
+/* Decode up to MAX frames into OUT.  Return how many, 0 at the end, or
+   -1 if a tune must wait for more notes.  */
 static long
 dec_read (ae_decoder *d, float *out, long max)
 {
+  if (d->is_tune)
+    return ae_tune_read (&d->tune, out, max);
   if (!d->src)
     {
       long n;
@@ -328,6 +348,40 @@ ae_sample_load (const char *path, char *err, size_t errlen)
   return s;
 }
 
+ae_sample *
+ae_sample_from_tune (ae_tune *t)
+{
+  int64_t length = ae_tune_length (t), done = 0;
+  ae_tune_reader r;
+  float *frames;
+  ae_sample *s;
+
+  if (length < 0)
+    return NULL;
+  frames = malloc (sizeof (float) * AE_CHANNELS * max64 (length, 1));
+  s = malloc (sizeof *s);
+  if (!frames || !s)
+    {
+      free (frames);
+      free (s);
+      return NULL;
+    }
+  ae_tune_reader_open (&r, t, 0);
+  while (done < length)
+    {
+      long n = ae_tune_read (&r, frames + AE_CHANNELS * done,
+                             (long) min64 (length - done, AE_CHUNK));
+      if (n <= 0)
+        break;
+      done += n;
+    }
+  ae_tune_reader_close (&r);
+  s->frames = frames;
+  s->length = done;
+  s->refs = 1;
+  return s;
+}
+
 void
 ae_sample_ref (ae_sample *s)
 {
@@ -422,10 +476,48 @@ marker_pop (ae_markers *q)
 
 typedef enum { CMD_PLAY, CMD_QUEUE, CMD_STOP } ae_cmd_kind;
 
+/* A source that the engine owns: a copy of the path, or a reference
+   to the tune.  */
+typedef struct {
+  char *path;
+  ae_tune *tune;
+} ae_src;
+
+static ae_src
+src_copy (const ae_source *s)
+{
+  ae_src c = { NULL, NULL };
+  if (s && s->tune)
+    {
+      ae_tune_ref (s->tune);
+      c.tune = s->tune;
+    }
+  else if (s && s->path)
+    c.path = strdup (s->path);
+  return c;
+}
+
+static void
+src_free (ae_src *s)
+{
+  free (s->path);
+  if (s->tune)
+    ae_tune_unref (s->tune);
+  s->path = NULL;
+  s->tune = NULL;
+}
+
+static ae_source
+src_view (const ae_src *s)
+{
+  ae_source v = { s->path, s->tune };
+  return v;
+}
+
 typedef struct {
   ae_cmd_kind kind;
   int id;
-  char *path;
+  ae_src src;
   int64_t start;
 } ae_cmd;
 
@@ -451,7 +543,7 @@ typedef struct {
 
   /* Control side.  */
   int queued_id;
-  char *queued_path;
+  ae_src queued_src;
   int64_t queued_start;
   float duck_level;             /* voice: the music's level while it plays */
   int64_t duck_ramp;
@@ -463,7 +555,7 @@ typedef struct {
   ae_decoder dec;
   int dec_id;                   /* 0 if nothing is being decoded */
   int next_id;
-  char *next_path;
+  ae_src next_src;
   int64_t next_start;
 } ae_player;
 
@@ -570,9 +662,9 @@ ae_engine_free (ae_engine *e)
       if (p->dec_id)
         dec_close (&p->dec);
       for (int c = 0; c < p->ncmds; c++)
-        free (p->cmds[c].path);
-      free (p->next_path);
-      free (p->queued_path);
+        src_free (&p->cmds[c].src);
+      src_free (&p->next_src);
+      src_free (&p->queued_src);
       pthread_mutex_destroy (&p->cmd_lock);
     }
   for (int i = 0; i < AE_EFFECT_SLOTS; i++)
@@ -586,32 +678,26 @@ ae_engine_free (ae_engine *e)
 /****************************************************************/
 /* Players: the control side.  */
 
-static char *
-copy_string (const char *s)
-{
-  return s ? strdup (s) : NULL;
-}
-
 static void
-send_command (ae_player *p, ae_cmd_kind kind, int id, const char *path, int64_t start)
+send_command (ae_player *p, ae_cmd_kind kind, int id, const ae_source *src, int64_t start)
 {
   pthread_mutex_lock (&p->cmd_lock);
   if (kind != CMD_QUEUE)
     {
       /* A play or a stop makes the commands before it moot.  */
       for (int c = 0; c < p->ncmds; c++)
-        free (p->cmds[c].path);
+        src_free (&p->cmds[c].src);
       p->ncmds = 0;
     }
   if (p->ncmds == AE_COMMANDS)
     {
-      free (p->cmds[0].path);
+      src_free (&p->cmds[0].src);
       memmove (p->cmds, p->cmds + 1, sizeof (ae_cmd) * (AE_COMMANDS - 1));
       p->ncmds--;
     }
   p->cmds[p->ncmds].kind = kind;
   p->cmds[p->ncmds].id = id;
-  p->cmds[p->ncmds].path = copy_string (path);
+  p->cmds[p->ncmds].src = src_copy (src);
   p->cmds[p->ncmds].start = start;
   p->ncmds++;
   pthread_mutex_unlock (&p->cmd_lock);
@@ -648,33 +734,32 @@ cut (ae_player *p, int new_min_id, ae_reason reason, int64_t fade)
 static void
 clear_queued (ae_player *p)
 {
-  free (p->queued_path);
-  p->queued_path = NULL;
+  src_free (&p->queued_src);
   p->queued_id = 0;
 }
 
 int
-ae_player_play (ae_engine *e, ae_player_id which, const char *path,
+ae_player_play (ae_engine *e, ae_player_id which, const ae_source *src,
                 int64_t start, int64_t fade)
 {
   ae_player *p = &e->players[which];
   int id = ++e->next_id;
   clear_queued (p);
   cut (p, id, AE_STOPPED, fade);
-  send_command (p, CMD_PLAY, id, path, start);
+  send_command (p, CMD_PLAY, id, src, start);
   return id;
 }
 
 int
-ae_player_queue (ae_engine *e, ae_player_id which, const char *path, int64_t start)
+ae_player_queue (ae_engine *e, ae_player_id which, const ae_source *src, int64_t start)
 {
   ae_player *p = &e->players[which];
   int id = ++e->next_id;
   clear_queued (p);
   p->queued_id = id;
-  p->queued_path = copy_string (path);
+  p->queued_src = src_copy (src);
   p->queued_start = start;
-  send_command (p, CMD_QUEUE, id, path, start);
+  send_command (p, CMD_QUEUE, id, src, start);
   return id;
 }
 
@@ -684,14 +769,16 @@ ae_player_skip (ae_engine *e, ae_player_id which, int64_t fade)
   ae_player *p = &e->players[which];
   if (p->queued_id)
     {
-      char *path = p->queued_path;
+      ae_src src = p->queued_src;
+      ae_source view = src_view (&src);
       int64_t start = p->queued_start;
       int id = ++e->next_id;
-      p->queued_path = NULL;
+      p->queued_src.path = NULL;
+      p->queued_src.tune = NULL;
       clear_queued (p);
       cut (p, id, AE_SKIPPED, fade);
-      send_command (p, CMD_PLAY, id, path, start);
-      free (path);
+      send_command (p, CMD_PLAY, id, &view, start);
+      src_free (&src);
       return id;
     }
   cut (p, ++e->next_id, AE_SKIPPED, fade);
@@ -909,14 +996,13 @@ feeder_close (ae_player *p)
 static void
 drop_next (ae_player *p)
 {
-  free (p->next_path);
-  p->next_path = NULL;
+  src_free (&p->next_src);
   p->next_id = 0;
 }
 
 /* Start decoding source ID.  Return 0 if the markers are full.  */
 static int
-feeder_open (ae_player *p, int id, const char *path, int64_t start)
+feeder_open (ae_player *p, int id, const ae_src *src, int64_t start)
 {
   char err[256];
   int64_t w = atomic_load_explicit (&p->ring.wpos, memory_order_relaxed);
@@ -927,7 +1013,13 @@ feeder_open (ae_player *p, int id, const char *path, int64_t start)
   m.pos = w;
   m.id = id;
   m.offset = start;
-  if (dec_open (&p->dec, path, start, err, sizeof err))
+  if (src->tune)
+    {
+      dec_open_tune (&p->dec, src->tune, start);
+      m.kind = MARK_START;
+      p->dec_id = id;
+    }
+  else if (src->path && dec_open (&p->dec, src->path, start, err, sizeof err))
     {
       m.kind = MARK_START;
       p->dec_id = id;
@@ -946,26 +1038,27 @@ feeder_command (ae_player *p, ae_cmd *c)
     case CMD_PLAY:
       feeder_close (p);
       drop_next (p);
-      feeder_open (p, c->id, c->path, c->start);
+      feeder_open (p, c->id, &c->src, c->start);
       break;
     case CMD_QUEUE:
       if (p->dec_id)
         {
           drop_next (p);
           p->next_id = c->id;
-          p->next_path = c->path;
+          p->next_src = c->src;
           p->next_start = c->start;
-          c->path = NULL;
+          c->src.path = NULL;
+          c->src.tune = NULL;
         }
       else
-        feeder_open (p, c->id, c->path, c->start);
+        feeder_open (p, c->id, &c->src, c->start);
       break;
     case CMD_STOP:
       feeder_close (p);
       drop_next (p);
       break;
     }
-  free (c->path);
+  src_free (&c->src);
 }
 
 static int
@@ -994,6 +1087,8 @@ feed_player (ae_player *p)
       if (space <= 0 || !marker_space (&p->markers, 2))
         break;
       n = dec_read (&p->dec, chunk, (long) min64 (space, AE_CHUNK));
+      if (n < 0)
+        break;                  /* a tune, at its commit point */
       if (n == 0)
         {
           ae_marker m = { w, MARK_END, p->dec_id, 0 };
@@ -1001,7 +1096,7 @@ feed_player (ae_player *p)
           feeder_close (p);
           if (p->next_id)
             {
-              feeder_open (p, p->next_id, p->next_path, p->next_start);
+              feeder_open (p, p->next_id, &p->next_src, p->next_start);
               drop_next (p);
             }
           did = 1;

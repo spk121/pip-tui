@@ -229,8 +229,15 @@ Phase 3 is complete; it ends at version 0.1.2.
         `tests/test-radio.scm` checks a live station tuned in after
         many times round its playlist, and after its events were not
         taken for longer than a song.
-  - [ ] Chiptune source: the current generator with 8 voices, notes on
-        the source's timeline, and the commit point.
+  - [x] Chiptune source: the current generator with 8 voices, notes on
+        the source's timeline, and the commit point.  The generator is
+        `audio-chiptune.c`; a tune plays through `chiptune-source` as
+        music or voice, or renders to a sample.  Songs are files of
+        chiptune actions, read by `(pip-tui chiptune)`, and a station
+        can play them like sound files.  `tests/test-chiptune.scm`
+        checks it.  The Scheme sequencer that commits bar by bar, for
+        music made as it plays, is not written yet; `tune-note!` and
+        `tune-commit!` are what it needs.
   - [ ] Command source, for online streams through ffmpeg.
   - [ ] Verify under PipeWire's PulseAudio server as well as under
         PulseAudio.
@@ -351,13 +358,35 @@ If Scheme stalls for longer than the lookahead, the music pauses at the
 commit point rather than playing wrong notes.  It goes on when the
 sequencer catches up.
 
+Each voice plays one note at a time: a note cuts off the one before on
+its voice.  Noise is made by a generator seeded from each note, so a
+tune sounds the same from wherever it starts.
+
+**Songs.** A chiptune song is a file of actions, read as data and never
+run:
+
+```scheme
+(chiptune-song
+  (title "Vault march")
+  (length 2)                       ; optional: may end with a rest
+  (note 0 0 #:pitch c4 #:sustain 0.3)
+  (note 1 0.5 #:pitch e4 #:wave sine)
+  (repeat 4 0.5                    ; 4 times, each 0.5 s later
+    (note 7 0 #:freq 800 #:noise #t #:sustain 0)))
+```
+
+All of a song's notes are known once it is read, so it has a length
+and can start anywhere in it.  A station's songs may be sound files,
+song files or tunes, mixed, and it resumes, wraps round and plays live
+with them all alike.
+
 ### Stations and playlists
 
 Stations live in Scheme, in a new `(pip-tui radio)`; the engine only
 plays sources and reports positions.
 
-A station has a name, its songs (files, a stream URL, or a chiptune
-song), and its place: which song, and how far into it.  Each station is
+A station has a name, its songs (sound files, chiptune song files or
+tunes, and later stream URLs), and its place: which song, and how far into it.  Each station is
 made in one of two modes, chosen by the program:
 
 - **resume** picks up where the station was left.
@@ -423,7 +452,7 @@ ms, so that nothing clicks.
 ;; Sources
 (file-source PATH #:start SECONDS)
 (command-source PROGRAM ARG ...)     ; raw f32le, 48 kHz, stereo
-(chiptune-source)
+(chiptune-source TUNE #:start SECONDS)
 
 ;; Music: one source at a time, and one queued
 (music-play! SOURCE #:fade SECONDS)  => ID
@@ -433,8 +462,11 @@ ms, so that nothing clicks.
 (music-volume! LEVEL)
 
 ;; Chiptune
-(chiptune-note! SOURCE VOICE TIME PARAMETERS)
-(chiptune-commit! SOURCE TIME)  (chiptune-commit-point SOURCE)
+(make-tune)
+(tune-note! TUNE VOICE TIME #:pitch #:freq #:attack ... #:wave #:noise)
+(tune-commit! TUNE TIME)  (tune-commit-point TUNE)
+(tune-end! TUNE [TIME])   (tune-length TUNE)
+(load-chiptune-song PATH)            => TUNE   ; (pip-tui chiptune)
 
 ;; Voice
 (voice-play! PATH #:duck LEVEL)      => ID   ; LEVEL defaults to 0.3
@@ -442,7 +474,7 @@ ms, so that nothing clicks.
 
 ;; Samples, loops and effects
 (sample-load! NAME PATH)
-(sample-render! NAME NOTES)          ; from chiptune notes
+(sample-render! NAME TUNE)           ; from chiptune notes
 (loop-start! SLOT NAME #:fade SECONDS #:volume LEVEL)
 (loop-stop! SLOT #:fade SECONDS)
 (effect-play! NAME #:at TIME #:volume LEVEL #:pan PAN)

@@ -94,7 +94,7 @@ SQLITE_FOUND := $(shell $(GUILE) -c '(use-modules (sqlite3)) (exit (defined? (qu
 ENGINE_FOUND := $(shell $(PKG_CONFIG) --exists sndfile samplerate && echo yes)
 ENGINE_LIB = piptui-audio.so
 # With libpulse as well, it plays through the sound server.
-ENGINE_C = audio-engine.c audio-guile.c audio-pulse.c
+ENGINE_C = audio-engine.c audio-chiptune.c audio-guile.c audio-pulse.c
 ENGINE_PKGS = sndfile samplerate $(if $(filter yes,$(PULSE_FOUND)),libpulse)
 ENGINE_CFLAGS = $(shell $(PKG_CONFIG) $(ENGINE_PKGS) --cflags) \
  $(if $(filter yes,$(PULSE_FOUND)),-DHAVE_PULSE)
@@ -145,7 +145,7 @@ TUI_SCM = \
  pip-tui.scm
 
 # Audio, which works with or without the PulseAudio extension.
-AUDIO_SCM = pulseaudio.scm audio.scm radio.scm
+AUDIO_SCM = pulseaudio.scm audio.scm chiptune.scm radio.scm
 
 # Database queries in menus, built only if guile-sqlite3 is installed.
 SQLITE_SCM = sqlite-menu.scm
@@ -223,10 +223,13 @@ pip_png.o: pip_png.c pip_png.h visibility.h
 pulseaudio.o: pulseaudio.c pulseaudio.h visibility.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PULSE_CFLAGS) -c $< -o $@
 
-audio-engine.o: audio-engine.c audio-engine.h
+audio-engine.o: audio-engine.c audio-engine.h audio-chiptune.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(ENGINE_CFLAGS) -c $< -o $@
 
-audio-guile.o: audio-guile.c audio-engine.h audio-pulse.h visibility.h
+audio-chiptune.o: audio-chiptune.c audio-chiptune.h audio-engine.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ENGINE_CFLAGS) -c $< -o $@
+
+audio-guile.o: audio-guile.c audio-engine.h audio-chiptune.h audio-pulse.h visibility.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 audio-pulse.o: audio-pulse.c audio-pulse.h audio-engine.h
@@ -266,7 +269,8 @@ sqlite-menu.go: time.go event.go action.go tui-list-menu.go
 png.go:
 pulseaudio.go: action.go event.go
 audio.go: action.go event.go
-radio.go: audio.go
+chiptune.go: audio.go
+radio.go: audio.go chiptune.go
 pip-image.go: pip-colors.go
 
 check: all

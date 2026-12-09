@@ -18,6 +18,12 @@ pip-tui NEWS                                              -*- outline -*-
   where it was left, or plays live, as if it had played all along: its
   place is the time since its epoch modulo the playlist's length,
   however many times round that is.
+- The chiptune generator joins the new engine: a tune of notes on 8
+  voices plays as music or voice through chiptune-source, or renders to
+  a sample for effects and loops.  A tune is rendered only up to its
+  commit point, and pauses there until more notes are promised.  New
+  module (pip-tui chiptune) reads chiptune songs from files of actions;
+  a radio station can play them as it does sound files.
 
 * Version 0.1.2 (end of Phase 3; not an official release)
 

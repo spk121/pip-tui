@@ -17,11 +17,13 @@
 #include <string.h>
 
 #include "audio-engine.h"
+#include "audio-chiptune.h"
 #include "audio-pulse.h"
 #include "visibility.h"
 
 static ae_engine *engine;
 static SCM sample_type;
+static SCM tune_type;
 
 #define LOCK() ap_lock ()
 #define UNLOCK() ap_unlock ()
@@ -78,6 +80,95 @@ frames (SCM n)
 }
 
 /****************************************************************/
+/* Tunes */
+
+static void
+finalize_tune (SCM obj)
+{
+  ae_tune *t = scm_foreign_object_ref (obj, 0);
+  if (t)
+    {
+      ae_tune_unref (t);
+      scm_foreign_object_set_x (obj, 0, NULL);
+    }
+}
+
+static ae_tune *
+scm_to_tune (SCM obj)
+{
+  scm_assert_foreign_object_type (tune_type, obj);
+  return scm_foreign_object_ref (obj, 0);
+}
+
+static SCM
+g_tune_new (void)
+{
+  ae_tune *t = ae_tune_new ();
+  if (!t)
+    scm_misc_error ("make-tune", "out of memory", SCM_EOL);
+  return scm_make_foreign_object_1 (tune_type, t);
+}
+
+/* PARAMS is a list: attack, decay, sustain and release in seconds; the
+   initial, attack, sustain and release frequencies; the attack and
+   sustain levels; the duty; 1 for a sine wave or 0 for a square one;
+   and #t for noise.  */
+static SCM
+g_tune_note (SCM tune, SCM voice, SCM start, SCM params)
+{
+  ae_note n;
+  double v[11];
+  SCM p = params;
+  for (int i = 0; i < 11; i++, p = scm_cdr (p))
+    v[i] = scm_to_double (scm_car (p));
+  n.voice = scm_to_int (voice);
+  n.start = frames (start);
+  n.attack = v[0];
+  n.decay = v[1];
+  n.sustain = v[2];
+  n.release = v[3];
+  n.f_initial = v[4];
+  n.f_attack = v[5];
+  n.f_sustain = v[6];
+  n.f_release = v[7];
+  n.a_attack = v[8];
+  n.a_sustain = v[9];
+  n.duty = v[10];
+  n.wave = scm_to_int (scm_car (p)) ? AE_WAVE_SINE : AE_WAVE_SQUARE;
+  n.noise = scm_is_true (scm_cadr (p));
+  return scm_from_bool (ae_tune_add (scm_to_tune (tune), &n));
+}
+
+static SCM
+g_tune_commit (SCM tune, SCM frame)
+{
+  ae_tune_commit (scm_to_tune (tune), frames (frame));
+  ap_wake_feeder ();
+  return SCM_UNSPECIFIED;
+}
+
+static SCM
+g_tune_end (SCM tune, SCM frame)
+{
+  ae_tune_end (scm_to_tune (tune), frames (frame));
+  ap_wake_feeder ();
+  return SCM_UNSPECIFIED;
+}
+
+static SCM
+g_tune_commit_point (SCM tune)
+{
+  return scm_from_int64 (ae_tune_commit_point (scm_to_tune (tune)));
+}
+
+static SCM
+g_tune_length (SCM tune)
+{
+  int64_t n = ae_tune_length (scm_to_tune (tune));
+  return n < 0 ? SCM_BOOL_F : scm_from_int64 (n);
+}
+
+/****************************************************************/
 /* Samples */
 
 static void
@@ -124,6 +215,16 @@ g_file_duration (SCM path)
   if (!ok)
     return SCM_BOOL_F;
   return scm_divide (scm_from_int64 (frames), scm_from_int (rate));
+}
+
+static SCM
+g_sample_from_tune (SCM tune)
+{
+  ae_sample *s = ae_sample_from_tune (scm_to_tune (tune));
+  if (!s)
+    scm_misc_error ("sample-render!", "the tune has no end, or there is no memory",
+                    SCM_EOL);
+  return scm_make_foreign_object_1 (sample_type, s);
 }
 
 static SCM
@@ -282,34 +383,53 @@ id_or_false (int id)
   return id ? scm_from_int (id) : SCM_BOOL_F;
 }
 
+/* SRC, a file name or a tune, as a source.  Free *PATH after use.  */
+static ae_source
+scm_to_source (SCM src, char **path, const char *who)
+{
+  ae_source s = { NULL, NULL };
+  *path = NULL;
+  if (scm_is_string (src))
+    s.path = *path = scm_to_locale_string (src);
+  else if (SCM_IS_A_P (src, tune_type))
+    s.tune = scm_to_tune (src);
+  else
+    scm_wrong_type_arg_msg (who, 2, src, "a file name or a tune");
+  return s;
+}
+
 static SCM
-g_player_play (SCM player, SCM path, SCM start, SCM fade)
+g_player_play (SCM player, SCM src, SCM start, SCM fade)
 {
   ae_player_id p = scm_to_player (player, "%player-play");
-  char *s = scm_to_locale_string (path);
+  char *path;
+  ae_source s = scm_to_source (src, &path, "%player-play");
   int64_t st = frames (start), f = frames (fade);
   int id;
   LOCK ();
-  id = ae_player_play (engine, p, s, st, f);
+  id = ae_player_play (engine, p, &s, st, f);
   ap_flush (p == AE_PLAYER_MUSIC ? AE_MUSIC : AE_VOICE);
   UNLOCK ();
   ap_wake_feeder ();
-  free (s);
+  free (path);
+  scm_remember_upto_here_1 (src);
   return id_or_false (id);
 }
 
 static SCM
-g_player_queue (SCM player, SCM path, SCM start)
+g_player_queue (SCM player, SCM src, SCM start)
 {
   ae_player_id p = scm_to_player (player, "%player-queue");
-  char *s = scm_to_locale_string (path);
+  char *path;
+  ae_source s = scm_to_source (src, &path, "%player-queue");
   int64_t st = frames (start);
   int id;
   LOCK ();
-  id = ae_player_queue (engine, p, s, st);
+  id = ae_player_queue (engine, p, &s, st);
   UNLOCK ();
   ap_wake_feeder ();
-  free (s);
+  free (path);
+  scm_remember_upto_here_1 (src);
   return id_or_false (id);
 }
 
@@ -459,6 +579,9 @@ pip_audio_init (void)
   sample_type = scm_make_foreign_object_type (scm_from_utf8_symbol ("audio-sample"),
                                               scm_list_1 (scm_from_utf8_symbol ("ptr")),
                                               finalize_sample);
+  tune_type = scm_make_foreign_object_type (scm_from_utf8_symbol ("audio-tune"),
+                                            scm_list_1 (scm_from_utf8_symbol ("ptr")),
+                                            finalize_tune);
   sym_music = scm_from_utf8_symbol ("music");
   sym_voice = scm_from_utf8_symbol ("voice");
   sym_ambient = scm_from_utf8_symbol ("ambient");
@@ -487,6 +610,13 @@ pip_audio_init (void)
   scm_c_define_gsubr ("%sample-load", 1, 0, 0, g_sample_load);
   scm_c_define_gsubr ("%sample-frames", 1, 0, 0, g_sample_frames);
   scm_c_define_gsubr ("%file-duration", 1, 0, 0, g_file_duration);
+  scm_c_define_gsubr ("%sample-from-tune", 1, 0, 0, g_sample_from_tune);
+  scm_c_define_gsubr ("%tune-new", 0, 0, 0, g_tune_new);
+  scm_c_define_gsubr ("%tune-note!", 4, 0, 0, g_tune_note);
+  scm_c_define_gsubr ("%tune-commit!", 2, 0, 0, g_tune_commit);
+  scm_c_define_gsubr ("%tune-end!", 2, 0, 0, g_tune_end);
+  scm_c_define_gsubr ("%tune-commit-point", 1, 0, 0, g_tune_commit_point);
+  scm_c_define_gsubr ("%tune-length", 1, 0, 0, g_tune_length);
   scm_c_define_gsubr ("%effect-play", 4, 0, 0, g_effect_play);
   scm_c_define_gsubr ("%effects-time", 0, 0, 0, g_effects_time);
   scm_c_define_gsubr ("%loop-start", 4, 0, 0, g_loop_start);

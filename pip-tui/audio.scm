@@ -16,10 +16,17 @@
 ;;;   (effect-play! 'click)
 ;;;   (effect-play! 'click #:at (+ (effect-time) 0.08))
 ;;;
-;;; Music and voice play sources, made with file-source:
+;;; Music and voice play sources, made with file-source, or with
+;;; chiptune-source from a tune of notes for the chiptune generator:
 ;;;
 ;;;   (music-play! (file-source "song.flac" #:start 30))
 ;;;   (music-queue! (file-source "next.ogg"))
+;;;
+;;;   (define t (make-tune))
+;;;   (tune-note! t 0 0 #:pitch 'c4 #:sustain 0.3)
+;;;   (tune-note! t 1 0.5 #:pitch 'e4 #:wave 'sine)
+;;;   (tune-end! t)
+;;;   (music-play! (chiptune-source t))
 ;;;
 ;;; The engine reports what happens as events, which
 ;;; (audio-take-events) returns: (audio-music-started ID),
@@ -65,6 +72,7 @@
             sound-file-duration
 
             sample-load!
+            sample-render!
             sample-loaded?
             sample-duration
 
@@ -80,6 +88,22 @@
             file-source?
             file-source-path
             file-source-start
+            source-start
+            source-duration
+            source-from
+
+            make-tune
+            tune?
+            tune-note!
+            tune-commit!
+            tune-end!
+            tune-commit-point
+            tune-length
+            pitch->frequency
+            chiptune-source
+            chiptune-source?
+            chiptune-source-tune
+            chiptune-source-start
 
             music-play!
             music-queue!
@@ -125,6 +149,13 @@ procedure does nothing."
     (%sample-load . ,(lambda (path) path))
     (%sample-frames . ,(lambda (s) 0))
     (%file-duration . ,(lambda (path) #f))
+    (%sample-from-tune . ,(lambda (tune) tune))
+    (%tune-new . ,(lambda () (list 'tune)))
+    (%tune-note! . ,(lambda args #t))
+    (%tune-commit! . ,(lambda args *unspecified*))
+    (%tune-end! . ,(lambda args *unspecified*))
+    (%tune-commit-point . ,(lambda (tune) 0))
+    (%tune-length . ,(lambda (tune) #f))
     (%effect-play . ,(lambda args *unspecified*))
     (%effects-time . ,(lambda () 0))
     (%loop-start . ,(lambda args *unspecified*))
@@ -157,6 +188,13 @@ procedure does nothing."
 (define %sample-load (engine '%sample-load))
 (define %sample-frames (engine '%sample-frames))
 (define %file-duration (engine '%file-duration))
+(define %sample-from-tune (engine '%sample-from-tune))
+(define %tune-new (engine '%tune-new))
+(define %tune-note! (engine '%tune-note!))
+(define %tune-commit! (engine '%tune-commit!))
+(define %tune-end! (engine '%tune-end!))
+(define %tune-commit-point (engine '%tune-commit-point))
+(define %tune-length (engine '%tune-length))
 (define %effect-play (engine '%effect-play))
 (define %effects-time (engine '%effects-time))
 (define %loop-start (engine '%loop-start))
@@ -173,6 +211,20 @@ procedure does nothing."
 (define %voice-duck (engine '%voice-duck))
 
 (define audio-rate %audio-rate)
+
+;; Records used below; their predicates and accessors are macros.
+
+(define-record-type <chiptune-source>
+  (make-chiptune-source tune start)
+  chiptune-source?
+  (tune chiptune-source-tune)
+  (start chiptune-source-start))
+
+(define-record-type <tune>
+  (make-tune-record object end)
+  tune?
+  (object tune-object)
+  (end tune-last-end set-tune-last-end!))  ; where its last note ends
 
 (define (->frames seconds)
   (inexact->exact (round (* seconds audio-rate))))
@@ -250,6 +302,11 @@ replacing any sample of that name.  Any format libsndfile reads will
 do; it is converted to 48 kHz stereo."
   (hashq-set! samples name (%sample-load path)))
 
+(define (sample-render! name tune)
+  "Render the whole of TUNE, which must have an end, into memory as the
+sample NAME, so that it can play as an effect or a loop."
+  (hashq-set! samples name (%sample-from-tune (tune-object tune))))
+
 (define (sample-loaded? name)
   (and (hashq-ref samples name) #t))
 
@@ -309,9 +366,124 @@ FADE seconds, until loop-stop!."
   "A sound file to play as music or voice, from START seconds in."
   (make-file-source path start))
 
+(define (source-object source)
+  ;; What the engine plays: a file name or a tune.
+  (if (chiptune-source? source)
+      (tune-object (chiptune-source-tune source))
+      (file-source-path source)))
+
+(define (source-start source)
+  (if (chiptune-source? source)
+      (chiptune-source-start source)
+      (file-source-start source)))
+
+(define (source-duration source)
+  "Return the length of SOURCE in seconds, from its start, or #f if it
+is not known: a file whose header does not say, or a tune with no end."
+  (let ((whole (if (chiptune-source? source)
+                   (tune-length (chiptune-source-tune source))
+                   (sound-file-duration (file-source-path source)))))
+    (and whole (max 0 (- whole (source-start source))))))
+
+(define (source-from source start)
+  "The same file or tune as SOURCE, starting START seconds in."
+  (if (chiptune-source? source)
+      (chiptune-source (chiptune-source-tune source) #:start start)
+      (file-source (file-source-path source) #:start start)))
+
 (define (play player source fade)
-  (%player-play player (file-source-path source)
-                (->frames (file-source-start source)) (->frames fade)))
+  (%player-play player (source-object source)
+                (->frames (source-start source)) (->frames fade)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Tunes: notes for the chiptune generator
+
+(define (make-tune)
+  "Make an empty tune for the chiptune generator: notes on 8 voices,
+numbered from 0, timed in seconds from its start.  A tune plays as music
+or voice through chiptune-source.  It is rendered up to its commit
+point, and stops there until the point moves on: see tune-commit!."
+  (make-tune-record (%tune-new) 0))
+
+(define note-names
+  '((c . 0) (d . 2) (e . 4) (f . 5) (g . 7) (a . 9) (b . 11)))
+
+(define (pitch->frequency pitch)
+  "Return the frequency in Hz of PITCH, a symbol such as a4, c#5 or bb3:
+a note name, then # or s for sharp or b for flat, then an octave.  A4 is
+440 Hz, in equal temperament."
+  (let* ((s (string-downcase (symbol->string pitch)))
+         (n (string-length s))
+         (note (and (> n 1) (assq (string->symbol (substring s 0 1)) note-names)))
+         (accidental (and note (> n 2)
+                          (case (string-ref s 1)
+                            ((#\# #\s) 1)
+                            ((#\b) -1)
+                            (else #f))))
+         (octave (and note (string->number (substring s (if accidental 2 1))))))
+    (unless (and note octave (exact-integer? octave))
+      (scm-error 'wrong-type-arg "pitch->frequency" "not a pitch: ~S"
+                 (list pitch) (list pitch)))
+    (let ((semitones (+ (cdr note) (or accidental 0) (* 12 (- octave 4)) -9)))
+      (* 440 (expt 2 (/ semitones 12.))))))
+
+(define* (tune-note! tune voice time
+                     #:key pitch freq freqs
+                     (attack 0.01) (decay 0.05) (sustain 0.2) (release 0.05)
+                     (level 1) (sustain-level 0.7) (duty 0.5) (wave 'square)
+                     noise)
+  "Add a note to TUNE on VOICE, from 0 to 7, starting TIME seconds into
+the tune.  It cuts off the note before on its voice.  Its pitch is
+PITCH, a symbol for pitch->frequency, or FREQ in Hz, 440 by default;
+or FREQS, a list of four frequencies that it slides between: at its
+start and at the ends of its attack, decay and release.  Its level
+rises to LEVEL over ATTACK seconds, falls to SUSTAIN-LEVEL over DECAY,
+holds for SUSTAIN and falls to nothing over RELEASE.  WAVE is square or
+sine, with DUTY the share of each period that is high.  With NOISE, each
+period is high or low at random, which makes drums and hisses.  It is
+an error to add a note before the commit point."
+  (let ((fs (cond (freqs freqs)
+                  (pitch (make-list 4 (pitch->frequency pitch)))
+                  (else (make-list 4 (or freq 440))))))
+    (unless (memq wave '(square sine))
+      (scm-error 'wrong-type-arg "tune-note!" "the wave is neither square nor sine: ~S"
+                 (list wave) (list wave)))
+    (unless (and (exact-integer? voice) (<= 0 voice 7))
+      (scm-error 'out-of-range "tune-note!" "no voice ~S: they are 0 to 7"
+                 (list voice) (list voice)))
+    (unless (%tune-note! (tune-object tune) voice (->frames time)
+                         (append (list attack decay sustain release)
+                                 fs
+                                 (list level sustain-level duty
+                                       (if (eq? wave 'sine) 1 0)
+                                       (and noise #t))))
+      (scm-error 'misc-error "tune-note!"
+                 "the note at ~S is before the tune's commit point or after its end"
+                 (list time) #f))
+    (set-tune-last-end! tune (max (tune-last-end tune)
+                                  (+ time attack decay sustain release)))))
+
+(define (tune-commit! tune time)
+  "Promise that every note of TUNE before TIME seconds has been added,
+so that it may be rendered up to there."
+  (%tune-commit! (tune-object tune) (->frames time)))
+
+(define* (tune-end! tune #:optional time)
+  "End TUNE at TIME seconds, or where its last note ends.  No note can
+be added after that."
+  (%tune-end! (tune-object tune) (->frames (or time (tune-last-end tune)))))
+
+(define (tune-commit-point tune)
+  (->seconds (%tune-commit-point (tune-object tune))))
+
+(define (tune-length tune)
+  "Return where TUNE ends, in seconds, or #f if it has no end yet."
+  (let ((n (%tune-length (tune-object tune))))
+    (and n (->seconds n))))
+
+(define* (chiptune-source tune #:key (start 0))
+  "TUNE, to play as music or voice, from START seconds in."
+  (make-chiptune-source tune start))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Music
@@ -324,8 +496,8 @@ seconds, and fading SOURCE in.  Return its id."
 (define (music-queue! source)
   "Play SOURCE when the current music ends, with no gap, or at once if
 none is playing.  Return its id."
-  (%player-queue 'music (file-source-path source)
-                 (->frames (file-source-start source))))
+  (%player-queue 'music (source-object source)
+                 (->frames (source-start source))))
 
 (define* (music-skip! #:key (fade 0.01))
   "Cut to the queued source, or stop if none is queued.  Return the id

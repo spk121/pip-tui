@@ -79,6 +79,9 @@ ae_sample *ae_sample_load (const char *path, char *err, size_t errlen);
    from its header.  Return 0 if it cannot be read or is not known.  */
 int ae_file_length (const char *path, int64_t *frames, int *rate);
 ae_sample *ae_sample_from_frames (const float *frames, int64_t length);
+/* Render the whole of tune T, which must have an end.  */
+struct ae_tune;
+ae_sample *ae_sample_from_tune (struct ae_tune *t);
 void ae_sample_ref (ae_sample *s);
 void ae_sample_unref (ae_sample *s);
 int64_t ae_sample_length (const ae_sample *s);
@@ -97,11 +100,22 @@ void ae_loop_stop (ae_engine *e, int slot, int64_t fade);
 void ae_loop_volume (ae_engine *e, int slot, float gain, int64_t ramp);
 int ae_loop_playing (ae_engine *e, int slot);
 
-/* Music and voice.  START is the frame of the source to start at, at
-   48 kHz.  Each returns the id of what it starts, or 0.  */
-int ae_player_play (ae_engine *e, ae_player_id p, const char *path,
+/* Music and voice play sources: a sound file, or a tune of the
+   chiptune generator (audio-chiptune.h).  The engine keeps a copy of
+   the path, or a reference to the tune.  START is the frame of the
+   source to start at, at 48 kHz.  Each returns the id of what it
+   starts, or 0.  */
+#ifndef AE_TUNE_TYPEDEF
+#define AE_TUNE_TYPEDEF
+typedef struct ae_tune ae_tune;
+#endif
+typedef struct {
+  const char *path;             /* if TUNE is NULL */
+  ae_tune *tune;
+} ae_source;
+int ae_player_play (ae_engine *e, ae_player_id p, const ae_source *src,
                     int64_t start, int64_t fade);
-int ae_player_queue (ae_engine *e, ae_player_id p, const char *path, int64_t start);
+int ae_player_queue (ae_engine *e, ae_player_id p, const ae_source *src, int64_t start);
 int ae_player_skip (ae_engine *e, ae_player_id p, int64_t fade);
 void ae_player_stop (ae_engine *e, ae_player_id p, int64_t fade);
 void ae_player_volume (ae_engine *e, ae_player_id p, float gain, int64_t ramp);

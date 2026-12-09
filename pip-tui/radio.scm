@@ -1,6 +1,7 @@
 ;;; (pip-tui radio) -- radio stations on the audio engine's music
 
-;;; A station is a list of sound files, played in turn and round again.
+;;; A station is a list of songs, played in turn and round again: sound
+;;; files, chiptune song files (see (pip-tui chiptune)), or tunes.
 ;;; The radio plays one station at a time as the music of
 ;;; (pip-tui audio):
 ;;;
@@ -26,7 +27,8 @@
 ;;;   and in every run.  Skipping a song moves the station's timeline
 ;;;   on, so that the next song starts now.
 ;;;
-;;; Songs whose length cannot be read from their file are left out.
+;;; Songs whose length cannot be known are left out: files that cannot be
+;;; read, or whose header does not say, and tunes with no end.
 ;;;
 ;;; The radio queues each song as the one before starts, so that they
 ;;; play with no gap, and it learns that one has started from the
@@ -40,6 +42,7 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (pip-tui audio)
+  #:use-module (pip-tui chiptune)
   #:export (make-station
             station?
             station-name
@@ -56,11 +59,12 @@
 ;; Stations
 
 (define-record-type <station>
-  (%make-station name mode songs durations starts length epoch clock shift place)
+  (%make-station name mode songs sources durations starts length epoch clock shift place)
   station?
   (name station-name)
   (mode station-mode)
-  (songs songs-vector)                  ; paths that can be played
+  (songs songs-vector)                  ; the songs given that can be played
+  (sources sources)                     ; and what plays them
   (durations durations)                 ; seconds, exact
   (starts starts)                       ; where each starts in the playlist
   (length station-length)               ; seconds, exact
@@ -73,25 +77,38 @@
   (let ((t (gettimeofday)))
     (+ (car t) (/ (cdr t) 1000000))))
 
+(define (song->source song)
+  "What plays SONG: a file name of a sound file or a chiptune song file,
+a tune, or a source.  Or #f, if it cannot be read."
+  (cond
+   ((or (file-source? song) (chiptune-source? song)) song)
+   ((tune? song) (chiptune-source song))
+   ((not (string? song)) #f)
+   ((chiptune-song-file? song)
+    (false-if-exception (chiptune-source (load-chiptune-song song))))
+   (else (file-source song))))
+
 (define* (make-station name songs #:key (mode 'resume) (epoch 0)
                        (clock time-of-day))
-  "Make a station called NAME, which plays SONGS, a list of sound file
-names, in turn.  MODE is resume or live.  A live station's place is
-the time in seconds since EPOCH, as (CLOCK) gives it, modulo the
-playlist's length."
+  "Make a station called NAME, which plays SONGS in turn.  Each song is
+the name of a sound file or a chiptune song file, a tune, or a source.
+MODE is resume or live.  A live station's place is the time in seconds
+since EPOCH, as (CLOCK) gives it, modulo the playlist's length."
   (unless (memq mode '(resume live))
     (error "make-station: the mode is neither resume nor live:" mode))
-  (let* ((known (filter-map (lambda (path)
-                              (let ((d (sound-file-duration path)))
-                                (and d (positive? d) (cons path d))))
+  (let* ((known (filter-map (lambda (song)
+                              (let* ((src (song->source song))
+                                     (d (and src (source-duration src))))
+                                (and d (positive? d) (list song src d))))
                             songs))
-         (durs (map cdr known))
+         (durs (map caddr known))
          (starts (let loop ((ds durs) (at 0) (acc '()))
                    (if (null? ds)
                        (reverse acc)
                        (loop (cdr ds) (+ at (car ds)) (cons at acc))))))
     (%make-station name mode
                    (list->vector (map car known))
+                   (list->vector (map cadr known))
                    (list->vector durs)
                    (list->vector starts)
                    (apply + durs)
@@ -105,7 +122,10 @@ could not be read."
 (define (song-count station)
   (vector-length (songs-vector station)))
 
-(define (song station i) (vector-ref (songs-vector station) i))
+(define (song-at station i offset)
+  "What plays song I of STATION from OFFSET seconds into it."
+  (let ((src (vector-ref (sources station) i)))
+    (source-from src (+ (source-start src) offset))))
 (define (duration station i) (vector-ref (durations station) i))
 
 (define (next-index station i)
@@ -178,8 +198,7 @@ songs of (station-songs STATION) from 0, or #f if it has none."
   (set! ids '())
   (set! queued #f)
   (set! playing
-        (remember! (music-play! (file-source (song current (car place))
-                                             #:start (cdr place))
+        (remember! (music-play! (song-at current (car place) (cdr place))
                                 #:fade fade)
                    (car place))))
 
@@ -228,7 +247,7 @@ and play the station from its place."
 
 (define (queue-after! i)
   (let ((next (next-index current i)))
-    (set! queued (remember! (music-queue! (file-source (song current next)))
+    (set! queued (remember! (music-queue! (song-at current next 0))
                             next))))
 
 (define (radio-event event)
