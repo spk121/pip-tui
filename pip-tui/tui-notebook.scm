@@ -296,6 +296,8 @@ LABELS LINE BOX-BOTTOM), any of which may be #f."
            [lc (or (slot-ref nb 'line-color) (widget-border-color nb))]
            [x0 (coords-get-start-x coords)]
            [w (coords-get-width coords)]
+           [y0 (coords-get-start-y coords)]
+           [h (coords-get-height coords)]
            [rows (bar-rows nb coords)]
            [box-top (first rows)]
            [label-row (second rows)]
@@ -307,10 +309,12 @@ LABELS LINE BOX-BOTTOM), any of which may be #f."
            [hover (slot-ref nb 'hover)])
 
       ;; Draw STR at line Y, column X of the line, in the colours FG
-      ;; on BG with attributes A, cut off at the end of the line.
+      ;; on BG with attributes A, cut off at the end of the line.  A
+      ;; line outside the widget, as when it is too short for the box,
+      ;; is not drawn.
       (define (put y x str fg bg a)
         (let ([room (- w x)])
-          (when (and y (positive? room) (>= x 0))
+          (when (and y (<= y0 y) (< y (+ y0 h)) (positive? room) (>= x 0))
             (let ([str (if (> (string-width str) room)
                            (string-trim-right-to-width str room)
                            str)])

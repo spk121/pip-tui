@@ -90,6 +90,12 @@ time."
     (test-equal "a click on the corner chooses no tab" #f (click nb 0 27))
     (test-equal "but the cell before it does" #t (click nb 0 26))))
 
+(with-test-screen (6 40)
+  (let* ([below (tui-label-new 2 0 1 40 #:text "Below")]
+         [nb (tui-notebook-new 1 0 1 40 '("One" "Two"))])
+    (test-equal "a boxed tab bar too short for its box draws only what fits"
+      '("" "   ┌─────┐" "Below") (region 0 0 3 40))))
+
 (with-test-screen (4 40)
   (let ([nb (tui-notebook-new 0 0 3 40 '("One" "Two") #:line-color COLOR_INDEX_PIPGREEN4)])
     (test-equal "line-color colours the line" COLOR_INDEX_PIPGREEN4 (car (screen-colors 1 0)))
