@@ -706,6 +706,16 @@ ae_player_position (ae_engine *e, ae_player_id which, int *id, int64_t *frame)
   return 1;
 }
 
+int
+ae_player_first_frame (ae_engine *e, ae_player_id which, int64_t *frame)
+{
+  ae_player *p = &e->players[which];
+  if (!(p->seg_id && p->seg_heard && p->seg_id >= p->min_id))
+    return 0;
+  *frame = p->seg_offset;
+  return 1;
+}
+
 void
 ae_voice_duck (ae_engine *e, float level, int64_t ramp)
 {
@@ -717,6 +727,12 @@ int64_t
 ae_player_underruns (ae_engine *e, ae_player_id which)
 {
   return e->players[which].underruns;
+}
+
+int
+ae_player_audible (ae_engine *e, ae_player_id which)
+{
+  return audible (&e->players[which]);
 }
 
 /****************************************************************/
@@ -790,7 +806,7 @@ finish_cut (ae_engine *e, ae_player *p)
     heard_start (e, p);
 }
 
-static void
+static int64_t
 render_player (ae_engine *e, ae_player *p, float *out, int64_t n)
 {
   int64_t done = 0;
@@ -856,6 +872,7 @@ render_player (ae_engine *e, ae_player *p, float *out, int64_t n)
         done += i;
       }
     }
+  return done;
 }
 
 /****************************************************************/
@@ -1165,17 +1182,18 @@ clip (float *out, int64_t n)
     }
 }
 
-void
+int64_t
 ae_render (ae_engine *e, ae_stream s, float *out, int64_t n)
 {
+  int64_t got = n;
   memset (out, 0, sizeof (float) * AE_CHANNELS * n);
   switch (s)
     {
     case AE_MUSIC:
-      render_player (e, &e->players[AE_PLAYER_MUSIC], out, n);
+      got = render_player (e, &e->players[AE_PLAYER_MUSIC], out, n);
       break;
     case AE_VOICE:
-      render_player (e, &e->players[AE_PLAYER_VOICE], out, n);
+      got = render_player (e, &e->players[AE_PLAYER_VOICE], out, n);
       break;
     case AE_AMBIENT:
       render_ambient (e, out, n);
@@ -1187,4 +1205,5 @@ ae_render (ae_engine *e, ae_stream s, float *out, int64_t n)
       break;
     }
   clip (out, n);
+  return got;
 }

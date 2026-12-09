@@ -22,7 +22,7 @@ and for how the framework works.
 * libunistring and fribidi
 * libpulse, optional: without it, programs run without sound
 * libsndfile and libsamplerate, optional, for the new audio engine
-  `(pip-tui audio)`, which is not yet connected to the sound server
+  `(pip-tui audio)`, which also needs libpulse to make sound
 * libpng, only for `make media`
 * guile-sqlite3, optional, for `make sqlite`: a version with the fixes
   in github.com/spk121/guile-sqlite3, not yet released

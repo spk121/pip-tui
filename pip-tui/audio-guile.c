@@ -4,27 +4,40 @@
    (pip-tui audio) wraps.  Times here are in frames at 48 kHz; the
    module converts them from seconds.
 
-   Every call into the engine holds ENGINE_LOCK, the engine lock of
-   audio-engine.h.  So does the finalizer of samples, which Guile may
-   run on another thread.  */
+   Every call into the engine holds the engine lock of audio-engine.h,
+   which audio-pulse.c provides.  So does the finalizer of samples,
+   which Guile may run on another thread.
+
+   Until %audio-open connects the engine to the sound server, the
+   program drives it by hand with %audio-feed and %audio-render, as the
+   tests do; while it is connected, they refuse.  */
 
 #include <libguile.h>
 #include <pthread.h>
 #include <string.h>
 
 #include "audio-engine.h"
+#include "audio-pulse.h"
 #include "visibility.h"
 
 static ae_engine *engine;
-static pthread_mutex_t engine_lock = PTHREAD_MUTEX_INITIALIZER;
 static SCM sample_type;
 
-#define LOCK() pthread_mutex_lock (&engine_lock)
-#define UNLOCK() pthread_mutex_unlock (&engine_lock)
+#define LOCK() ap_lock ()
+#define UNLOCK() ap_unlock ()
 
 static SCM sym_music, sym_voice, sym_ambient, sym_effects;
 static SCM sym_finished, sym_stopped, sym_skipped, sym_failed;
 static SCM sym_music_started, sym_music_ended, sym_voice_started, sym_voice_ended;
+static SCM sym_closed, sym_connecting, sym_ready;
+
+static void
+refuse_if_open (const char *who)
+{
+  if (ap_is_open ())
+    scm_misc_error (who, "the audio engine is connected to the sound server",
+                    SCM_EOL);
+}
 
 static ae_stream
 scm_to_stream (SCM s, const char *who)
@@ -112,6 +125,7 @@ g_sample_frames (SCM obj)
 static SCM
 g_reset (void)
 {
+  refuse_if_open ("%audio-reset!");
   LOCK ();
   ae_engine_free (engine);
   engine = ae_engine_new ();
@@ -126,7 +140,9 @@ g_render (SCM stream, SCM n)
 {
   ae_stream s = scm_to_stream (stream, "%audio-render");
   int64_t count = scm_to_int64 (n);
-  SCM bv = scm_c_make_bytevector (sizeof (float) * AE_CHANNELS * count);
+  SCM bv;
+  refuse_if_open ("%audio-render");
+  bv = scm_c_make_bytevector (sizeof (float) * AE_CHANNELS * count);
   LOCK ();
   ae_render (engine, s, (float *) SCM_BYTEVECTOR_CONTENTS (bv), count);
   UNLOCK ();
@@ -137,6 +153,7 @@ static SCM
 g_feed (void)
 {
   /* The feeder takes no engine lock.  */
+  refuse_if_open ("%audio-feed");
   return scm_from_bool (ae_feed (engine));
 }
 
@@ -261,7 +278,9 @@ g_player_play (SCM player, SCM path, SCM start, SCM fade)
   int id;
   LOCK ();
   id = ae_player_play (engine, p, s, st, f);
+  ap_flush (p == AE_PLAYER_MUSIC ? AE_MUSIC : AE_VOICE);
   UNLOCK ();
+  ap_wake_feeder ();
   free (s);
   return id_or_false (id);
 }
@@ -276,6 +295,7 @@ g_player_queue (SCM player, SCM path, SCM start)
   LOCK ();
   id = ae_player_queue (engine, p, s, st);
   UNLOCK ();
+  ap_wake_feeder ();
   free (s);
   return id_or_false (id);
 }
@@ -288,7 +308,9 @@ g_player_skip (SCM player, SCM fade)
   int id;
   LOCK ();
   id = ae_player_skip (engine, p, f);
+  ap_flush (p == AE_PLAYER_MUSIC ? AE_MUSIC : AE_VOICE);
   UNLOCK ();
+  ap_wake_feeder ();
   return id_or_false (id);
 }
 
@@ -299,7 +321,9 @@ g_player_stop (SCM player, SCM fade)
   int64_t f = frames (fade);
   LOCK ();
   ae_player_stop (engine, p, f);
+  ap_flush (p == AE_PLAYER_MUSIC ? AE_MUSIC : AE_VOICE);
   UNLOCK ();
+  ap_wake_feeder ();
   return SCM_UNSPECIFIED;
 }
 
@@ -323,6 +347,16 @@ g_player_position (SCM player)
   int64_t frame;
   LOCK ();
   playing = ae_player_position (engine, p, &id, &frame);
+  if (playing)
+    {
+      /* What is heard is behind what is rendered by what the server
+         holds, though not before the source's first frame.  */
+      int64_t first = frame;
+      ae_player_first_frame (engine, p, &first);
+      frame -= ap_latency (p == AE_PLAYER_MUSIC ? AE_MUSIC : AE_VOICE);
+      if (frame < first)
+        frame = first;
+    }
   UNLOCK ();
   return playing ? scm_cons (scm_from_int (id), scm_from_int64 (frame)) : SCM_BOOL_F;
 }
@@ -347,6 +381,55 @@ g_voice_duck (SCM level, SCM ramp)
   ae_voice_duck (engine, l, r);
   UNLOCK ();
   return SCM_UNSPECIFIED;
+}
+
+/****************************************************************/
+/* The sound server */
+
+static SCM
+state_symbol (ap_state_t st)
+{
+  switch (st)
+    {
+    case AP_CONNECTING: return sym_connecting;
+    case AP_READY: return sym_ready;
+    case AP_FAILED: return sym_failed;
+    default: return sym_closed;
+    }
+}
+
+static SCM
+g_open (void)
+{
+  char err[256] = "";
+  ap_state_t st = ap_open (engine, err, sizeof err);
+  if (st == AP_FAILED)
+    return scm_list_2 (sym_failed, scm_from_locale_string (err));
+  return state_symbol (st);
+}
+
+static SCM
+g_close (void)
+{
+  ap_close ();
+  return SCM_UNSPECIFIED;
+}
+
+static SCM
+g_state (void)
+{
+  return state_symbol (ap_state ());
+}
+
+static SCM
+g_underflows (SCM stream)
+{
+  ae_stream s = scm_to_stream (stream, "%audio-underflows");
+  int64_t n;
+  LOCK ();
+  n = ap_underflows (s);
+  UNLOCK ();
+  return scm_from_int64 (n);
 }
 
 /****************************************************************/
@@ -375,8 +458,15 @@ pip_audio_init (void)
   sym_music_ended = scm_from_utf8_symbol ("audio-music-ended");
   sym_voice_started = scm_from_utf8_symbol ("audio-voice-started");
   sym_voice_ended = scm_from_utf8_symbol ("audio-voice-ended");
+  sym_closed = scm_from_utf8_symbol ("closed");
+  sym_connecting = scm_from_utf8_symbol ("connecting");
+  sym_ready = scm_from_utf8_symbol ("ready");
 
   scm_c_define ("%audio-rate", scm_from_int (AE_RATE));
+  scm_c_define_gsubr ("%audio-open", 0, 0, 0, g_open);
+  scm_c_define_gsubr ("%audio-close", 0, 0, 0, g_close);
+  scm_c_define_gsubr ("%audio-state", 0, 0, 0, g_state);
+  scm_c_define_gsubr ("%audio-underflows", 1, 0, 0, g_underflows);
   scm_c_define_gsubr ("%audio-reset!", 0, 0, 0, g_reset);
   scm_c_define_gsubr ("%audio-render", 2, 0, 0, g_render);
   scm_c_define_gsubr ("%audio-feed", 0, 0, 0, g_feed);

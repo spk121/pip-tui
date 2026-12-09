@@ -93,9 +93,12 @@ SQLITE_FOUND := $(shell $(GUILE) -c '(use-modules (sqlite3)) (exit (defined? (qu
 # (pip-tui audio) still loads and its procedures do nothing.
 ENGINE_FOUND := $(shell $(PKG_CONFIG) --exists sndfile samplerate && echo yes)
 ENGINE_LIB = piptui-audio.so
-ENGINE_C = audio-engine.c audio-guile.c
-ENGINE_CFLAGS = $(shell $(PKG_CONFIG) sndfile samplerate --cflags)
-ENGINE_LIBS = $(shell $(PKG_CONFIG) sndfile samplerate --libs) -lpthread -lm
+# With libpulse as well, it plays through the sound server.
+ENGINE_C = audio-engine.c audio-guile.c audio-pulse.c
+ENGINE_PKGS = sndfile samplerate $(if $(filter yes,$(PULSE_FOUND)),libpulse)
+ENGINE_CFLAGS = $(shell $(PKG_CONFIG) $(ENGINE_PKGS) --cflags) \
+ $(if $(filter yes,$(PULSE_FOUND)),-DHAVE_PULSE)
+ENGINE_LIBS = $(shell $(PKG_CONFIG) $(ENGINE_PKGS) --libs) -lpthread -lm
 
 PULSE_LIB = piptui-pulseaudio.so
 PULSE_C = pulseaudio.c
@@ -223,8 +226,11 @@ pulseaudio.o: pulseaudio.c pulseaudio.h visibility.h
 audio-engine.o: audio-engine.c audio-engine.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(ENGINE_CFLAGS) -c $< -o $@
 
-audio-guile.o: audio-guile.c audio-engine.h visibility.h
+audio-guile.o: audio-guile.c audio-engine.h audio-pulse.h visibility.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+audio-pulse.o: audio-pulse.c audio-pulse.h audio-engine.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ENGINE_CFLAGS) -c $< -o $@
 
 %.go: %.scm
 	$(SCM_ENV) $(GUILD) compile $(SCMFLAGS) -o $@ $<
@@ -259,7 +265,7 @@ pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.
 sqlite-menu.go: time.go event.go action.go tui-list-menu.go
 png.go:
 pulseaudio.go: action.go event.go
-audio.go:
+audio.go: action.go event.go
 pip-image.go: pip-colors.go
 
 check: all

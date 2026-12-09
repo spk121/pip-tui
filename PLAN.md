@@ -213,10 +213,17 @@ Phase 3 is complete; it ends at version 0.1.2.
         it frame by frame.  It already has the effects and loops, the
         next-source slot, events and ducking of the later steps; what
         is left of those is wiring them to PulseAudio, and stations.
-  - [ ] PulseAudio layer: the threaded main loop and the four streams,
-        replacing `audio-iterate` and the Scheme write callback.
-  - [ ] Effects and loops: samples in memory, effects at once or at a
-        time, two loop slots.
+  - [x] PulseAudio layer: the threaded main loop and the four streams,
+        replacing `audio-iterate` and the Scheme write callback.  This
+        is `audio-pulse.c`, with a feeder thread that decodes ahead;
+        `audio-open` starts it, and `tests/test-audio-server.scm`
+        checks it when a sound server is running.  The old
+        `(pip-tui pulseaudio)` stays until the chiptune generator is
+        ported.
+  - [x] Effects and loops: samples in memory, effects at once or at a
+        time, two loop slots.  Done with the two steps above, and
+        checked by ear: recorded from a null sink, every sound is at
+        its frequency and time.
   - [ ] Music and voice: file sources, the next-source slot, ducking;
         `(pip-tui radio)` with stations that resume or play live.
   - [ ] Chiptune source: the current generator with 8 voices, notes on
@@ -453,7 +460,9 @@ drive it by hand, asking for N frames as a stream would, and check:
 - that fades have no step.
 
 Only a thin layer talks to PulseAudio, and that is checked by ear and
-under both PulseAudio and PipeWire.
+under both PulseAudio and PipeWire, and by a test that runs when a
+sound server is there: the effects clock runs, a song plays to its end
+with its events, and the music stream does not run dry.
 
 ### Dependencies
 

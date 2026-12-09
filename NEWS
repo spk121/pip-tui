@@ -6,9 +6,13 @@ pip-tui NEWS                                              -*- outline -*-
   PLAN.md's "Audio design".  It mixes effects, two loops, music and a
   voice, decodes and resamples sound files with libsndfile and
   libsamplerate, plays music sources one after another with no gap,
-  and ducks the music under the voice.  It does not reach the sound
-  server yet: tests drive it by hand.  It is built by `make audio` when
-  libsndfile and libsamplerate are installed.
+  and ducks the music under the voice.  `audio-open` connects it to
+  the sound server with four streams: music and voice with half a
+  second of buffer, ambient loops with 200 ms, and effects with 25 ms;
+  a feeder thread decodes ahead of them.  `audio-idle-handler` passes
+  its events to the TUI main loop.  It is built by `make audio` when
+  libsndfile and libsamplerate are installed, and plays only when
+  libpulse is installed too.
 
 * Version 0.1.2 (end of Phase 3; not an official release)
 

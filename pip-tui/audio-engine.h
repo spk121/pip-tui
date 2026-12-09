@@ -58,8 +58,11 @@ ae_engine *ae_engine_new (void);
 void ae_engine_free (ae_engine *e);
 
 /* Render N frames of stream S into OUT, which holds N * AE_CHANNELS
-   floats.  Called on the render thread.  */
-void ae_render (ae_engine *e, ae_stream s, float *out, int64_t n);
+   floats.  Return how many frames have sound: the music and voice
+   streams may have fewer than N, or none, while nothing plays or the
+   feeder has not caught up.  The rest of OUT is silence.  Called on
+   the render thread.  */
+int64_t ae_render (ae_engine *e, ae_stream s, float *out, int64_t n);
 
 /* Do the feeder's work: carry out the players' commands, then decode
    until the ring buffers are full or there is nothing to decode.
@@ -102,9 +105,17 @@ void ae_player_volume (ae_engine *e, ae_player_id p, float gain, int64_t ramp);
 /* Return nonzero, with the id of the source playing and the frame of
    it reached, if one is playing.  */
 int ae_player_position (ae_engine *e, ae_player_id p, int *id, int64_t *frame);
+/* Return nonzero, with the frame of the source that playing started
+   at, if one is playing.  */
+int ae_player_first_frame (ae_engine *e, ae_player_id p, int64_t *frame);
 /* While a voice plays, the music is lowered to LEVEL, ramping over
    RAMP frames.  */
 void ae_voice_duck (ae_engine *e, float level, int64_t ramp);
+/* How many times the player's ring ran out in the middle of a source,
+   as ae_render was asked for frames.  That counts as an underrun only
+   where the caller of ae_render must fill every frame, as in tests.  */
 int64_t ae_player_underruns (ae_engine *e, ae_player_id p);
+/* Whether a source of the player is being heard.  Render side.  */
+int ae_player_audible (ae_engine *e, ae_player_id p);
 
 #endif

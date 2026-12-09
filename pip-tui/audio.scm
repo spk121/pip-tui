@@ -27,20 +27,39 @@
 ;;; (audio-voice-ended ID REASON), where REASON is finished, stopped,
 ;;; skipped or failed.
 ;;;
-;;; This is step 1 of the plan: the engine is complete, but nothing
-;;; plays it yet.  The procedures starting with %audio drive it by hand,
-;;; as a sound server would: %audio-feed decodes, and %audio-render
-;;; returns a stream's next frames as 32-bit floats, left and right.
+;;; (audio-open) connects the engine to the sound server, through
+;;; PulseAudio, and (audio-close) disconnects it.  The audio runs on
+;;; threads of its own, so the main loop need only deliver the
+;;; engine's events, which the action from (audio-idle-handler) does:
+;;;
+;;;   (audio-open)
+;;;   (action-map-add-action! amap (audio-idle-handler) #f)
+;;;
+;;; Without a sound server, or before audio-open, the procedures still
+;;; work, silently.  The procedures starting with %audio drive the
+;;; engine by hand instead, as a sound server would, which is how the
+;;; tests check it: %audio-feed decodes, and %audio-render returns a
+;;; stream's next frames as 32-bit floats, left and right.  They refuse
+;;; while the engine is open.
+;;;
 ;;; Without the extension, built when libsndfile and libsamplerate are
-;;; installed, every procedure does nothing, and (audio-available?)
-;;; is #f.
+;;; installed, every procedure does nothing, and (audio-available?) is
+;;; #f.  Without libpulse, the extension is built but audio-open
+;;; fails.
 
 (define-module (pip-tui audio)
   #:use-module (rnrs bytevectors)
   #:use-module (srfi srfi-9)
+  #:use-module (pip-tui action)
+  #:use-module (pip-tui event)
   #:export (audio-available?
             audio-rate
+            audio-open
+            audio-close
+            audio-state
+            audio-underflows
             audio-take-events
+            audio-idle-handler
 
             sample-load!
             sample-loaded?
@@ -92,6 +111,10 @@ procedure does nothing."
 ;; without the extension, to a stand-in that does nothing.
 (define stand-ins
   `((%audio-rate . 48000)
+    (%audio-open . ,(lambda () '(failed "pip-tui was built without the audio engine")))
+    (%audio-close . ,(lambda () *unspecified*))
+    (%audio-state . ,(lambda () 'closed))
+    (%audio-underflows . ,(lambda (stream) 0))
     (%audio-reset! . ,(lambda () *unspecified*))
     (%audio-render . ,(lambda (stream n) (make-bytevector (* 8 n) 0)))
     (%audio-feed . ,(lambda () #f))
@@ -119,6 +142,10 @@ procedure does nothing."
       (assq-ref stand-ins name)))
 
 (define %audio-rate (engine '%audio-rate))
+(define %audio-open (engine '%audio-open))
+(define %audio-close (engine '%audio-close))
+(define %audio-state (engine '%audio-state))
+(define %audio-underflows-of (engine '%audio-underflows))
 (define %audio-reset! (engine '%audio-reset!))
 (define %audio-render (engine '%audio-render))
 (define %audio-feed (engine '%audio-feed))
@@ -148,10 +175,49 @@ procedure does nothing."
 (define (->seconds frames)
   (/ frames audio-rate))
 
+(define (audio-open)
+  "Connect the audio engine to the sound server.  Return ready, or
+(failed MESSAGE) if it could not be connected, in which case the audio
+procedures go on working silently."
+  (%audio-open))
+
+(define (audio-close)
+  "Disconnect the audio engine from the sound server."
+  (%audio-close))
+
+(define (audio-state)
+  "Return closed, ready, or failed if the connection was lost."
+  (%audio-state))
+
+(define (audio-underflows stream)
+  "Return how many times the sound server ran out of frames of STREAM,
+one of music, voice, ambient and effects, since audio-open.  The music
+and voice count only while a source is heard."
+  (%audio-underflows-of stream))
+
 (define (audio-take-events)
   "Return the events that have happened since the last call, oldest
 first."
   (%audio-take-events))
+
+(define (main-loop-send)
+  ;; The TUI main loop's enqueue-symbolic-action, if it is loaded.
+  (let ((iface (false-if-exception (resolve-interface '(pip-tui tui-action)))))
+    (and iface (module-ref iface 'enqueue-symbolic-action))))
+
+(define* (audio-idle-handler #:key send)
+  "Return an action that, on idle events, passes each of the engine's
+events to (SEND SYMBOL DATA).  SEND defaults to the TUI main loop's
+enqueue-symbolic-action, so that (audio-music-ended 3 finished) becomes
+a symbolic event like a widget's."
+  (action-new "audio-idle" #t '()
+              (lambda (target event state)
+                (when (idle-event? event)
+                  (let ((send (or send (main-loop-send))))
+                    (for-each (lambda (e) (when send (send (car e) (cdr e))))
+                              (audio-take-events))))
+                #f)
+              #f))
 
 (define (%audio-underruns player)
   (%player-underruns player))
