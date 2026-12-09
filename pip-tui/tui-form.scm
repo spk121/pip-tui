@@ -11,16 +11,16 @@
 ;;; label, a width and keywords:
 ;;;
 ;;;   '((name "Name" 20 #:default "Nate")
-;;;     (level "Level" 3 #:type (TYPE_NUMERIC 0 1 50))
+;;;     (level "Level" 3 #:type (TYPE_INTEGER 0 1 50))
 ;;;     (password "Password" 12 #:password? #t))
 ;;;
 ;;;   #:default STRING    the text the field starts with
 ;;;   #:type (TYPE ARG ...)
 ;;;                       an ncurses field type and its arguments, as
 ;;;                       taken by set-field-type!, such as
-;;;                       (TYPE_NUMERIC 0 1 50) for a number from 1 to
-;;;                       50; the form cannot be submitted until the
-;;;                       field is valid
+;;;                       (TYPE_INTEGER 0 1 50) for a whole number
+;;;                       from 1 to 50; the form cannot be submitted
+;;;                       until the field is valid
 ;;;   #:password? BOOL    if true, the text is not shown
 ;;;
 ;;; In the form:
@@ -59,8 +59,11 @@
 (define HINT "Enter: next   Esc: cancel")
 (define INVALID "That is not a valid value.")
 
+;; The procedure that reads each key, given the form's window.  The
+;; tests change it to look at the screen while the form is shown.
+(define %read-key (make-parameter getch))
+
 (define* (tui-form-run fields #:key (title "") y x
-                       (read-key getch)
                        (text-color COLOR_INDEX_PIPGREEN1)
                        (bg-color COLOR_INDEX_BLACK)
                        (border-color COLOR_INDEX_PIPGREEN1))
@@ -68,8 +71,7 @@
 in.  Return an alist of each field's key and its text, or #f if the
 form was cancelled.  The form is boxed, with TITLE on its top border,
 and centred on the screen unless its top-left corner is given as Y
-and X.  READ-KEY is called with the form's window to read each key,
-as getch does; it may return #f for no more input, which cancels."
+and X."
   (let* ([label-w (fold (lambda (f acc) (max acc (string-width (field-label f)))) 0 fields)]
          [field-x (+ label-w 3)]
          [width (max (+ 2 (string-width INVALID) 2)
@@ -135,13 +137,7 @@ as getch does; it may return #f for no more input, which cancels."
            fields ncurses-fields))
 
     (define (last-field?)
-      ;; Each call to current-field holds a reference to the field.
-      ;; Let it go now, or the field could be freed by the garbage
-      ;; collector after its screen is gone.
-      (let* ([f (current-field form)]
-             [i (field-index f)])
-        (free-field f)
-        (= i (1- (length fields)))))
+      (= (field-index (current-field form)) (1- (length fields))))
 
     (define (request! req)
       ;; Make a request of the form, and say so if a field's text is
@@ -166,7 +162,7 @@ as getch does; it may return #f for no more input, which cancels."
 
     (let ([result
            (let loop ()
-             (let ([c (read-key win)])
+             (let ([c ((%read-key) win)])
                (message! HINT)
                (cond
                 ;; Escape, or no input at all, as when the terminal

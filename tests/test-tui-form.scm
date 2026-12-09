@@ -1,8 +1,9 @@
 ;;; Tests of (pip-tui tui-form).
 
-;;; tui-form-run reads the keyboard itself, so these tests give it the
-;;; keys to read with #:read-key.  When the keys run out, the form is
-;;; cancelled.
+;;; tui-form-run reads the keyboard itself, so these tests push the
+;;; keys back with ungetch for it to read.  The test screen reads its
+;;; input from /dev/null, so when the keys run out, getch returns #f and
+;;; the form is cancelled.
 
 (use-modules (srfi srfi-64)
              (ncurses curses)
@@ -13,20 +14,14 @@
 
 (test-begin "tui-form")
 
-(define keys '())
-
-(define (feed . ks)
+(define (feed . keys)
   "Give KEYS to the next form to read, in order."
-  (set! keys ks))
+  ;; ungetch pushes each key in front of the others.
+  (for-each ungetch (reverse keys)))
 
-(define (read-key win)
-  (and (pair? keys)
-       (let ([k (car keys)])
-         (set! keys (cdr keys))
-         k)))
+(define run-form tui-form-run)
 
-(define (run-form fields . args)
-  (apply tui-form-run fields #:read-key read-key args))
+(define %read-key (@@ (pip-tui tui-form) %read-key))
 
 (define (type str) (string->list str))
 
@@ -68,18 +63,18 @@
                       (list KEY_BACKSPACE KEY_BACKSPACE) (type "42") '(#\newline)))
   (test-equal "the form is not submitted while a field is not valid"
     '((level . "42"))
-    (run-form '((level "Level" 3 #:type (TYPE_NUMERIC 0 1 50))))))
+    (run-form '((level "Level" 3 #:type (TYPE_INTEGER 0 1 50))))))
 
 (with-test-screen (12 40)
   ;; Look at the screen while the form is waiting for its next key.
   (let ([seen #f])
-    (set! keys (append '(#\newline) (type "99") '(#\newline)))
-    (run-form '((name "Name" 6) (level "Level" 3 #:type (TYPE_NUMERIC 0 1 50)))
-              #:y 0 #:x 0
-              #:read-key (lambda (win)
-                           (if (null? keys)
-                               (begin (set! seen (map screen-line (iota 8))) #f)
-                               (read-key win))))
+    (apply feed (append '(#\newline) (type "99") '(#\newline)))
+    (parameterize ([%read-key
+                    (lambda (win)
+                      (or (getch win)
+                          (begin (set! seen (map screen-line (iota 8))) #f)))])
+      (run-form '((name "Name" 6) (level "Level" 3 #:type (TYPE_INTEGER 0 1 50)))
+                #:y 0 #:x 0))
     (test-equal "the labels are drawn beside the fields" "Name"
       (string-trim-both (substring (list-ref seen 2) 1 8)))
     (test-equal "the second label" "Level"

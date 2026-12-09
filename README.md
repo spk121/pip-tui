@@ -16,8 +16,8 @@ and for how the framework works.
 ## Requirements
 
 * Guile 3.0
-* guile-ncurses 3.x, built against **ncursesw** (wide characters), for
-  the widgets. Not needed for `make core`.
+* guile-ncurses 3.2 or later, built against **ncursesw** (wide
+  characters), for the widgets. Not needed for `make core`.
 * libunistring and fribidi
 * libpulse, optional: without it, programs run without sound
 * libpng, only for `make media`

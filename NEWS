@@ -2,6 +2,7 @@ pip-tui NEWS                                              -*- outline -*-
 
 * Version 0.1.1
 
+- The widgets now need guile-ncurses 3.2 or later.
 - New widget: tui-list-menu, a scrolling list of one-line entries.
   Entries can be disabled, added, removed, enabled and disabled; the
   list scrolls up and down and, for wide entries, sideways.  It works

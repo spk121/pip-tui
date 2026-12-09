@@ -241,7 +241,7 @@ audio alone.
 Phase 0 is complete. Building and testing:
 
 ```sh
-make            # core + TUI modules (TUI needs guile-ncurses 3.x)
+make            # core + TUI modules (TUI needs guile-ncurses 3.2)
 make core       # only the modules that do not need guile-ncurses
 make media      # PNG and PulseAudio extensions and modules
 make image      # image renderer (needs tui and media)
