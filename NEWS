@@ -28,6 +28,9 @@ pip-tui NEWS                                              -*- outline -*-
   makes one from a URL, and command-source plays any program that
   writes raw frames.  A URL can be a song of a resume station, which
   reconnects to it when it drops.
+- Checked under PipeWire's PulseAudio server as well as PulseAudio.
+  audio-open gives up after 5 seconds if the server never sets up a
+  stream, where it used to wait for ever.
 
 * Version 0.1.2 (end of Phase 3; not an official release)
 

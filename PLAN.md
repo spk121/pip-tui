@@ -242,8 +242,12 @@ Phase 3 is complete; it ends at version 0.1.2.
         `command-source` and `stream-source`, and URLs as songs of a
         resume station.  `tests/test-command-source.scm` checks it,
         with `cat` for the commands and ffmpeg where it is installed.
-  - [ ] Verify under PipeWire's PulseAudio server as well as under
-        PulseAudio.
+  - [x] Verify under PipeWire's PulseAudio server as well as under
+        PulseAudio.  Under PipeWire 1.0.5 with WirePlumber, the tests
+        pass, and a recording of effects, music, a chiptune song and an
+        http stream has every sound at its frequency and time.  A
+        server that took the connection but never set up a stream made
+        `audio-open` wait for ever; it now gives up after 5 seconds.
 - [ ] Sound effects: wire up the sounds described in `TODO.org`
       (terminal key clicks, the drive-grind startup, button hover and
       click, Pip-Boy clicks).

@@ -168,6 +168,33 @@ timer_cb (pa_mainloop_api *api, pa_time_event *e, const struct timeval *tv, void
 
 /* The music and voice streams run dry whenever nothing plays, so
    they count only when a source is being heard.  */
+/* A server that takes the connection but never sets up a stream must
+   not hang audio-open: it gives up after AP_OPEN_TIMEOUT seconds.  */
+#define AP_OPEN_TIMEOUT 5
+static pa_time_event *deadline;
+static int timed_out;
+
+static void
+deadline_cb (pa_mainloop_api *api, pa_time_event *e, const struct timeval *tv, void *unused)
+{
+  (void) api;
+  (void) e;
+  (void) tv;
+  (void) unused;
+  timed_out = 1;
+  pa_threaded_mainloop_signal (mainloop, 0);
+}
+
+static void
+free_deadline (void)
+{
+  if (deadline)
+    {
+      pa_threaded_mainloop_get_api (mainloop)->time_free (deadline);
+      deadline = NULL;
+    }
+}
+
 static void
 underflow_cb (pa_stream *s, void *userdata)
 {
@@ -184,6 +211,7 @@ static void
 teardown (void)
 {
   /* With the main loop's lock held.  */
+  free_deadline ();
   if (timer)
     {
       pa_mainloop_api *api = pa_threaded_mainloop_get_api (mainloop);
@@ -256,6 +284,12 @@ open_stream (int i, char *err, size_t errlen)
           snprintf (err, errlen, "%s", pa_strerror (pa_context_errno (context)));
           return 0;
         }
+      if (timed_out)
+        {
+          snprintf (err, errlen, "the sound server did not set up the %s stream",
+                    stream_info[i].name);
+          return 0;
+        }
       pa_threaded_mainloop_wait (mainloop);
     }
 }
@@ -294,6 +328,10 @@ ap_open (ae_engine *e, char *err, size_t errlen)
      uses the engine during the change.  */
   pthread_mutex_lock (&own_lock);
   pa_threaded_mainloop_lock (mainloop);
+  timed_out = 0;
+  deadline = pa_context_rttime_new (context,
+                                    pa_rtclock_now () + AP_OPEN_TIMEOUT * PA_USEC_PER_SEC,
+                                    deadline_cb, NULL);
   if (pa_context_connect (context, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) < 0
       || pa_threaded_mainloop_start (mainloop) < 0)
     {
@@ -310,11 +348,17 @@ ap_open (ae_engine *e, char *err, size_t errlen)
           snprintf (err, errlen, "%s", pa_strerror (pa_context_errno (context)));
           goto fail;
         }
+      if (timed_out)
+        {
+          snprintf (err, errlen, "the sound server did not answer");
+          goto fail;
+        }
       pa_threaded_mainloop_wait (mainloop);
     }
   for (int i = 0; i < AE_STREAMS; i++)
     if (!open_stream (i, err, errlen))
       goto fail;
+  free_deadline ();
   memset (underflows, 0, sizeof underflows);
   timer = pa_context_rttime_new (context, pa_rtclock_now () + 10 * PA_USEC_PER_MSEC,
                                  timer_cb, NULL);
