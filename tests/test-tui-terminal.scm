@@ -32,22 +32,30 @@
       '("Choose one." "[First link]" "[Second link]" "") (region 0 0 4 20))))
 
 (with-test-screen (10 30)
-  ;; Started long enough ago for 8 characters.
-  (let ([t (tui-terminal-new 0 0 4 20 text
-                             #:draw-start-time (- (now) (/ 8.4 cps)))])
-    (let ([shown (string-length (car (region 0 0 1 20)))])
-      (test-assert "part of the text shows, at 74 characters a second"
-        (<= 8 shown 10)))
-    (test-equal "the rest is still hidden" "" (cadr (region 0 0 2 20)))
-    (take-symbolic-actions!)
-    ;; Lines are padded to the full width, so the second line starts
-    ;; after 20 characters.
-    (usleep 300000)
-    (widget-handle-event t (idle-event-new (now) 0.01))
-    (test-assert "idle events reveal more"
-      (>= (length (filter (lambda (s) (not (string-null? s))) (region 0 0 4 20))) 2))
-    (test-assert "with a sound for each new character"
-      (memq 'sound-terminal-glyph-new (map car (take-symbolic-actions!))))))
+  ;; A clock that moves only when the test says, so that how much is
+  ;; revealed does not depend on how fast the test runs.
+  (let* ([time 1000.0]
+         [advance! (lambda (seconds) (set! time (+ time seconds)))])
+    (parameterize ([current-clock (lambda () time)])
+      ;; Started long enough ago for 8 characters.
+      (let ([t (tui-terminal-new 0 0 4 20 text
+                                 #:draw-start-time (- time (/ 8.4 cps)))])
+        (test-equal "part of the text shows, at 74 characters a second"
+          "Choose o" (car (region 0 0 1 20)))
+        (test-equal "the rest is still hidden" "" (cadr (region 0 0 2 20)))
+        (take-symbolic-actions!)
+        (widget-handle-event t (idle-event-new (now) 0.01))
+        (test-equal "an idle event with no time passed reveals nothing more"
+          "Choose o" (car (region 0 0 1 20)))
+        (test-equal "and makes no sound" '() (take-symbolic-actions!))
+        ;; Lines are padded to the full width, so the second line
+        ;; starts after 20 characters, and "[First" ends at 26.
+        (advance! (/ 18.0 cps))
+        (widget-handle-event t (idle-event-new (now) 0.01))
+        (test-equal "idle events reveal more as time passes"
+          '("Choose one." "[First" "") (region 0 0 3 20))
+        (test-assert "with a sound for each new character"
+          (memq 'sound-terminal-glyph-new (map car (take-symbolic-actions!))))))))
 
 (with-test-screen (10 30)
   (let ([t (tui-terminal-new 0 0 4 20 text #:draw-start-time 0)])
