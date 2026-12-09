@@ -370,7 +370,9 @@ hotspot region."
     (set! x0 (+ x0 (coords-get-start-x coords-list)))
     (set! x1 (+ x1 (coords-get-start-x coords-list)))
 
-    (do ((j y0 (1+ j))) ((> j y1))
+    ;; Rows outside the area, such as a link below the bottom of the
+    ;; window, are skipped.
+    (do ((j (max y0 start-y) (1+ j))) ((> j (min y1 (+ start-y height -1))))
       (highlight
        j
        (if (and (not full-width) (= j y0)) x0 start-x)
