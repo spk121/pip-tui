@@ -19,6 +19,9 @@ pip-tui NEWS                                              -*- outline -*-
 - New widget: tui-button, pressed with Enter, Space or a click, and
   highlighted while it has the focus or the mouse pointer is over it.
   It sends (button-press LABEL BUTTON).
+- New widget: tui-entry, a one-line text entry with an optional
+  prompt, which scrolls sideways and submits on Enter.  It sends
+  (entry-change TEXT ENTRY) and (entry-submit TEXT ENTRY).
 - New widget: tui-notebook, pages of widgets chosen with tabs: labels
   on a line along the bottom or top of the screen, the current one in
   a box or in bold, highlighted on hover.  It shows the widgets of the
