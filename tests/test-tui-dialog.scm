@@ -168,6 +168,21 @@
     (test-error "but not to more than two buttons" #t
       (tui-dialog-set-buttons! d '("A" "B" "C")))))
 
+(with-test-screen (10 32)
+  (let ([d (tui-dialog-new 0 0 5 20 "Hello" #:buttons '("Yes" "No") #:default-button 1)]
+        [amap (action-map-new '())])
+    (tui-dialog-set-buttons! d '("OK"))
+    (tui-dialog-open! d amap)
+    (test-equal "a default button that no longer exists selects the last one"
+      0 (tui-dialog-selected d))
+    (take-symbolic-actions!)
+    (press amap #\newline)
+    (test-equal "which Enter presses" '((0 "OK")) (closes))))
+
+(with-test-screen (10 32)
+  (let ([d (tui-dialog-new 0 0 5 20 "Hello" #:buttons '("Yes" "No") #:default-button 7)])
+    (test-equal "so does a default button past the end" 1 (tui-dialog-selected d))))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Modal dialogs
 

@@ -31,7 +31,8 @@
 ;;;                 which are separated by blank lines
 ;;; buttons         a list of zero, one or two button labels
 ;;; default-button  the index of the button selected when the dialog
-;;;                 opens
+;;;                 opens; if there is no such button, the nearest one
+;;;                 is selected
 
 (define-module (pip-tui tui-dialog)
   #:use-module (srfi srfi-1)
@@ -84,10 +85,14 @@
                "expected a list of zero, one or two strings: ~s"
                (list buttons) (list buttons))))
 
+(define (button-index D i)
+  "I, or the nearest index of a button of the dialog D."
+  (max 0 (min i (1- (length (slot-ref D 'buttons))))))
+
 (define-method (initialize (D <tui-dialog>) initargs)
   (check-buttons (get-keyword #:buttons initargs '("OK")))
   (next-method)
-  (slot-set! D 'selected (slot-ref D 'default-button)))
+  (slot-set! D 'selected (button-index D (slot-ref D 'default-button))))
 
 (define (tui-dialog-new y x height width text . properties)
   "Create a dialog of HEIGHT lines and WIDTH columns with its top-left
@@ -119,7 +124,7 @@ smaller screen."
 or two strings."
   (check-buttons buttons)
   (slot-set! D 'buttons buttons)
-  (slot-set! D 'selected (min (slot-ref D 'selected) (max 0 (1- (length buttons)))))
+  (slot-set! D 'selected (button-index D (slot-ref D 'selected)))
   (widget-render! D))
 
 (define (tui-dialog-selected D)
@@ -234,7 +239,7 @@ map AMAP until it closes."
   (unless (tui-dialog-open? D)
     (slot-set! D 'action-map amap)
     (slot-set! D 'saved-focus (action-map-get-focus amap))
-    (slot-set! D 'selected (slot-ref D 'default-button))
+    (slot-set! D 'selected (button-index D (slot-ref D 'default-button)))
     (slot-set! D 'close-hover #f)
     (action-map-add-action-first! amap (widget-action-handler) D)
     (action-map-add-focusable! amap D)
