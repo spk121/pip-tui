@@ -130,6 +130,9 @@
 (action-map-process-event fmap (kbd-event-new #\tab))
 (test-eq "consumed Tab does not move the focus" 'w2 (action-map-get-focus fmap))
 
+(test-eq "focusable?" #t (action-map-focusable? fmap 'w1))
+(test-eq "not focusable?" #f (action-map-focusable? fmap 'bar))
+
 (action-map-set-focus! fmap 'w1)
 (test-eq "set-focus!" 'w1 (action-map-get-focus fmap))
 (test-error "set-focus! rejects a non-focusable target"

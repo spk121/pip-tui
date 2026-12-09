@@ -24,6 +24,7 @@
             action-map-process-event
 
             action-map-add-focusable!
+            action-map-focusable?
             action-map-remove-focusable!
             action-map-get-focus
             action-map-set-focus!
@@ -201,6 +202,12 @@ and TARGET.  If found, and if the action is set inactive."
 
 (define (focusable? amap target)
   (memq target (get-focusables amap)))
+
+(define (action-map-focusable? amap target)
+  "Return #t if TARGET was added to the action map AMAP with
+action-map-add-focusable!."
+  (assert-action-map amap)
+  (and (focusable? amap target) #t))
 
 (define (action-map-set-focus! amap target)
   "Give the keyboard focus to TARGET, which must have been added with
