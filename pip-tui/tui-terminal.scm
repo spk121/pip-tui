@@ -159,7 +159,7 @@ called with the terminal when a hotspot is selected."
 
 (define-method (widget-draw (TT <tui-terminal>) coords-list)
   (let ([panel (%panel TT)]
-        [text (%text TT)]
+        [text (->string (%text TT))]
         [n (max 0 (inexact->exact (round (* TERMINAL_CHARACTERS_PER_SECOND
                                             (- (now) (%draw-start-time TT))))))]
         [nprev (%draw-last-update-count TT)]
@@ -177,7 +177,7 @@ called with the terminal when a hotspot is selected."
                        #:bg-color (widget-bg-color TT)
                        #:max-codepoints n)
           (when (> n nprev)
-                (let* ((new-rendered-text (string-render (%text TT) 4 (coords-get-width coords-list) 'left #f))
+                (let* ((new-rendered-text (string-render text 4 (coords-get-width coords-list) 'left #f))
                        (strlist (string-list-truncate! new-rendered-text n))
                        (new-text (apply string-append strlist)))
               
