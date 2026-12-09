@@ -206,8 +206,13 @@ Phase 3 is complete; it ends at version 0.1.2.
         libpulse or no sound server, programs run silently.  `make`
         builds the extension only if libpulse is installed, and
         `(pip-tui pulseaudio)` falls back to silent stand-ins.
-  - [ ] Engine core without PulseAudio: ring buffers, mixers, fades,
-        file sources, and tests that drive it by hand.
+  - [x] Engine core without PulseAudio: ring buffers, mixers, fades,
+        file sources, and tests that drive it by hand.  The C core is
+        `audio-engine.c`, its Guile bindings `audio-guile.c`, and the
+        module `(pip-tui audio)`; `tests/test-audio-engine.scm` checks
+        it frame by frame.  It already has the effects and loops, the
+        next-source slot, events and ducking of the later steps; what
+        is left of those is wiring them to PulseAudio, and stations.
   - [ ] PulseAudio layer: the threaded main loop and the four streams,
         replacing `audio-iterate` and the Scheme write callback.
   - [ ] Effects and loops: samples in memory, effects at once or at a

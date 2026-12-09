@@ -1,0 +1,400 @@
+/* audio-guile.c -- the Guile bindings of pip-tui's audio engine
+
+   These are the procedures with names starting with % that
+   (pip-tui audio) wraps.  Times here are in frames at 48 kHz; the
+   module converts them from seconds.
+
+   Every call into the engine holds ENGINE_LOCK, the engine lock of
+   audio-engine.h.  So does the finalizer of samples, which Guile may
+   run on another thread.  */
+
+#include <libguile.h>
+#include <pthread.h>
+#include <string.h>
+
+#include "audio-engine.h"
+#include "visibility.h"
+
+static ae_engine *engine;
+static pthread_mutex_t engine_lock = PTHREAD_MUTEX_INITIALIZER;
+static SCM sample_type;
+
+#define LOCK() pthread_mutex_lock (&engine_lock)
+#define UNLOCK() pthread_mutex_unlock (&engine_lock)
+
+static SCM sym_music, sym_voice, sym_ambient, sym_effects;
+static SCM sym_finished, sym_stopped, sym_skipped, sym_failed;
+static SCM sym_music_started, sym_music_ended, sym_voice_started, sym_voice_ended;
+
+static ae_stream
+scm_to_stream (SCM s, const char *who)
+{
+  if (scm_is_eq (s, sym_music))
+    return AE_MUSIC;
+  if (scm_is_eq (s, sym_voice))
+    return AE_VOICE;
+  if (scm_is_eq (s, sym_ambient))
+    return AE_AMBIENT;
+  if (scm_is_eq (s, sym_effects))
+    return AE_EFFECTS;
+  scm_wrong_type_arg_msg (who, 1, s, "music, voice, ambient or effects");
+  return AE_MUSIC;
+}
+
+static ae_player_id
+scm_to_player (SCM s, const char *who)
+{
+  if (scm_is_eq (s, sym_music))
+    return AE_PLAYER_MUSIC;
+  if (scm_is_eq (s, sym_voice))
+    return AE_PLAYER_VOICE;
+  scm_wrong_type_arg_msg (who, 1, s, "music or voice");
+  return AE_PLAYER_MUSIC;
+}
+
+static int
+scm_to_slot (SCM s)
+{
+  return (int) scm_to_signed_integer (s, 0, AE_LOOP_SLOTS - 1);
+}
+
+static int64_t
+frames (SCM n)
+{
+  return scm_to_int64 (n);
+}
+
+/****************************************************************/
+/* Samples */
+
+static void
+finalize_sample (SCM obj)
+{
+  ae_sample *s = scm_foreign_object_ref (obj, 0);
+  if (s)
+    {
+      LOCK ();
+      ae_sample_unref (s);
+      UNLOCK ();
+      scm_foreign_object_set_x (obj, 0, NULL);
+    }
+}
+
+static ae_sample *
+scm_to_sample (SCM obj)
+{
+  scm_assert_foreign_object_type (sample_type, obj);
+  return scm_foreign_object_ref (obj, 0);
+}
+
+static SCM
+g_sample_load (SCM path)
+{
+  char err[256];
+  char *p = scm_to_locale_string (path);
+  ae_sample *s = ae_sample_load (p, err, sizeof err);
+  free (p);
+  if (!s)
+    scm_misc_error ("sample-load!", "~A: ~A",
+                    scm_list_2 (path, scm_from_locale_string (err)));
+  return scm_make_foreign_object_1 (sample_type, s);
+}
+
+static SCM
+g_sample_frames (SCM obj)
+{
+  return scm_from_int64 (ae_sample_length (scm_to_sample (obj)));
+}
+
+/****************************************************************/
+/* The engine, driven by hand */
+
+static SCM
+g_reset (void)
+{
+  LOCK ();
+  ae_engine_free (engine);
+  engine = ae_engine_new ();
+  UNLOCK ();
+  if (!engine)
+    scm_misc_error ("%audio-reset!", "out of memory", SCM_EOL);
+  return SCM_UNSPECIFIED;
+}
+
+static SCM
+g_render (SCM stream, SCM n)
+{
+  ae_stream s = scm_to_stream (stream, "%audio-render");
+  int64_t count = scm_to_int64 (n);
+  SCM bv = scm_c_make_bytevector (sizeof (float) * AE_CHANNELS * count);
+  LOCK ();
+  ae_render (engine, s, (float *) SCM_BYTEVECTOR_CONTENTS (bv), count);
+  UNLOCK ();
+  return bv;
+}
+
+static SCM
+g_feed (void)
+{
+  /* The feeder takes no engine lock.  */
+  return scm_from_bool (ae_feed (engine));
+}
+
+static SCM
+g_take_events (void)
+{
+  SCM events = SCM_EOL;
+  ae_event ev;
+  for (;;)
+    {
+      int got;
+      LOCK ();
+      got = ae_take_event (engine, &ev);
+      UNLOCK ();
+      if (!got)
+        break;
+      if (ev.kind == AE_EVENT_STARTED)
+        events = scm_cons (scm_list_2 (ev.player == AE_PLAYER_MUSIC
+                                       ? sym_music_started : sym_voice_started,
+                                       scm_from_int (ev.id)),
+                           events);
+      else
+        {
+          SCM reason = ev.reason == AE_FINISHED ? sym_finished
+            : ev.reason == AE_STOPPED ? sym_stopped
+            : ev.reason == AE_SKIPPED ? sym_skipped : sym_failed;
+          events = scm_cons (scm_list_3 (ev.player == AE_PLAYER_MUSIC
+                                         ? sym_music_ended : sym_voice_ended,
+                                         scm_from_int (ev.id), reason),
+                             events);
+        }
+    }
+  return scm_reverse_x (events, SCM_EOL);
+}
+
+/****************************************************************/
+/* Effects and loops */
+
+static SCM
+g_effect_play (SCM sample, SCM at, SCM gain, SCM pan)
+{
+  ae_sample *s = scm_to_sample (sample);
+  int64_t a = frames (at);
+  float g = (float) scm_to_double (gain), p = (float) scm_to_double (pan);
+  LOCK ();
+  ae_effect_play (engine, s, a, g, p);
+  UNLOCK ();
+  return SCM_UNSPECIFIED;
+}
+
+static SCM
+g_effects_time (void)
+{
+  int64_t t;
+  LOCK ();
+  t = ae_effects_time (engine);
+  UNLOCK ();
+  return scm_from_int64 (t);
+}
+
+static SCM
+g_loop_start (SCM slot, SCM sample, SCM gain, SCM fade)
+{
+  int i = scm_to_slot (slot);
+  ae_sample *s = scm_to_sample (sample);
+  float g = (float) scm_to_double (gain);
+  int64_t f = frames (fade);
+  LOCK ();
+  ae_loop_start (engine, i, s, g, f);
+  UNLOCK ();
+  return SCM_UNSPECIFIED;
+}
+
+static SCM
+g_loop_stop (SCM slot, SCM fade)
+{
+  int i = scm_to_slot (slot);
+  int64_t f = frames (fade);
+  LOCK ();
+  ae_loop_stop (engine, i, f);
+  UNLOCK ();
+  return SCM_UNSPECIFIED;
+}
+
+static SCM
+g_loop_volume (SCM slot, SCM gain, SCM ramp)
+{
+  int i = scm_to_slot (slot);
+  float g = (float) scm_to_double (gain);
+  int64_t r = frames (ramp);
+  LOCK ();
+  ae_loop_volume (engine, i, g, r);
+  UNLOCK ();
+  return SCM_UNSPECIFIED;
+}
+
+static SCM
+g_loop_playing (SCM slot)
+{
+  int i = scm_to_slot (slot), playing;
+  LOCK ();
+  playing = ae_loop_playing (engine, i);
+  UNLOCK ();
+  return scm_from_bool (playing);
+}
+
+/****************************************************************/
+/* Music and voice */
+
+static SCM
+id_or_false (int id)
+{
+  return id ? scm_from_int (id) : SCM_BOOL_F;
+}
+
+static SCM
+g_player_play (SCM player, SCM path, SCM start, SCM fade)
+{
+  ae_player_id p = scm_to_player (player, "%player-play");
+  char *s = scm_to_locale_string (path);
+  int64_t st = frames (start), f = frames (fade);
+  int id;
+  LOCK ();
+  id = ae_player_play (engine, p, s, st, f);
+  UNLOCK ();
+  free (s);
+  return id_or_false (id);
+}
+
+static SCM
+g_player_queue (SCM player, SCM path, SCM start)
+{
+  ae_player_id p = scm_to_player (player, "%player-queue");
+  char *s = scm_to_locale_string (path);
+  int64_t st = frames (start);
+  int id;
+  LOCK ();
+  id = ae_player_queue (engine, p, s, st);
+  UNLOCK ();
+  free (s);
+  return id_or_false (id);
+}
+
+static SCM
+g_player_skip (SCM player, SCM fade)
+{
+  ae_player_id p = scm_to_player (player, "%player-skip");
+  int64_t f = frames (fade);
+  int id;
+  LOCK ();
+  id = ae_player_skip (engine, p, f);
+  UNLOCK ();
+  return id_or_false (id);
+}
+
+static SCM
+g_player_stop (SCM player, SCM fade)
+{
+  ae_player_id p = scm_to_player (player, "%player-stop");
+  int64_t f = frames (fade);
+  LOCK ();
+  ae_player_stop (engine, p, f);
+  UNLOCK ();
+  return SCM_UNSPECIFIED;
+}
+
+static SCM
+g_player_volume (SCM player, SCM gain, SCM ramp)
+{
+  ae_player_id p = scm_to_player (player, "%player-volume");
+  float g = (float) scm_to_double (gain);
+  int64_t r = frames (ramp);
+  LOCK ();
+  ae_player_volume (engine, p, g, r);
+  UNLOCK ();
+  return SCM_UNSPECIFIED;
+}
+
+static SCM
+g_player_position (SCM player)
+{
+  ae_player_id p = scm_to_player (player, "%player-position");
+  int id, playing;
+  int64_t frame;
+  LOCK ();
+  playing = ae_player_position (engine, p, &id, &frame);
+  UNLOCK ();
+  return playing ? scm_cons (scm_from_int (id), scm_from_int64 (frame)) : SCM_BOOL_F;
+}
+
+static SCM
+g_player_underruns (SCM player)
+{
+  ae_player_id p = scm_to_player (player, "%player-underruns");
+  int64_t n;
+  LOCK ();
+  n = ae_player_underruns (engine, p);
+  UNLOCK ();
+  return scm_from_int64 (n);
+}
+
+static SCM
+g_voice_duck (SCM level, SCM ramp)
+{
+  float l = (float) scm_to_double (level);
+  int64_t r = frames (ramp);
+  LOCK ();
+  ae_voice_duck (engine, l, r);
+  UNLOCK ();
+  return SCM_UNSPECIFIED;
+}
+
+/****************************************************************/
+
+void pip_audio_init (void);
+
+BIDI_HELPER_DLL_EXPORT void
+pip_audio_init (void)
+{
+  engine = ae_engine_new ();
+  if (!engine)
+    scm_misc_error ("pip_audio_init", "out of memory", SCM_EOL);
+
+  sample_type = scm_make_foreign_object_type (scm_from_utf8_symbol ("audio-sample"),
+                                              scm_list_1 (scm_from_utf8_symbol ("ptr")),
+                                              finalize_sample);
+  sym_music = scm_from_utf8_symbol ("music");
+  sym_voice = scm_from_utf8_symbol ("voice");
+  sym_ambient = scm_from_utf8_symbol ("ambient");
+  sym_effects = scm_from_utf8_symbol ("effects");
+  sym_finished = scm_from_utf8_symbol ("finished");
+  sym_stopped = scm_from_utf8_symbol ("stopped");
+  sym_skipped = scm_from_utf8_symbol ("skipped");
+  sym_failed = scm_from_utf8_symbol ("failed");
+  sym_music_started = scm_from_utf8_symbol ("audio-music-started");
+  sym_music_ended = scm_from_utf8_symbol ("audio-music-ended");
+  sym_voice_started = scm_from_utf8_symbol ("audio-voice-started");
+  sym_voice_ended = scm_from_utf8_symbol ("audio-voice-ended");
+
+  scm_c_define ("%audio-rate", scm_from_int (AE_RATE));
+  scm_c_define_gsubr ("%audio-reset!", 0, 0, 0, g_reset);
+  scm_c_define_gsubr ("%audio-render", 2, 0, 0, g_render);
+  scm_c_define_gsubr ("%audio-feed", 0, 0, 0, g_feed);
+  scm_c_define_gsubr ("%audio-take-events", 0, 0, 0, g_take_events);
+  scm_c_define_gsubr ("%sample-load", 1, 0, 0, g_sample_load);
+  scm_c_define_gsubr ("%sample-frames", 1, 0, 0, g_sample_frames);
+  scm_c_define_gsubr ("%effect-play", 4, 0, 0, g_effect_play);
+  scm_c_define_gsubr ("%effects-time", 0, 0, 0, g_effects_time);
+  scm_c_define_gsubr ("%loop-start", 4, 0, 0, g_loop_start);
+  scm_c_define_gsubr ("%loop-stop", 2, 0, 0, g_loop_stop);
+  scm_c_define_gsubr ("%loop-volume", 3, 0, 0, g_loop_volume);
+  scm_c_define_gsubr ("%loop-playing?", 1, 0, 0, g_loop_playing);
+  scm_c_define_gsubr ("%player-play", 4, 0, 0, g_player_play);
+  scm_c_define_gsubr ("%player-queue", 3, 0, 0, g_player_queue);
+  scm_c_define_gsubr ("%player-skip", 2, 0, 0, g_player_skip);
+  scm_c_define_gsubr ("%player-stop", 2, 0, 0, g_player_stop);
+  scm_c_define_gsubr ("%player-volume", 3, 0, 0, g_player_volume);
+  scm_c_define_gsubr ("%player-position", 1, 0, 0, g_player_position);
+  scm_c_define_gsubr ("%player-underruns", 1, 0, 0, g_player_underruns);
+  scm_c_define_gsubr ("%voice-duck", 2, 0, 0, g_voice_duck);
+}

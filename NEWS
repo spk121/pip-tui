@@ -1,5 +1,15 @@
 pip-tui NEWS                                              -*- outline -*-
 
+* Version 0.1.3
+
+- The first part of the new audio engine, (pip-tui audio), described in
+  PLAN.md's "Audio design".  It mixes effects, two loops, music and a
+  voice, decodes and resamples sound files with libsndfile and
+  libsamplerate, plays music sources one after another with no gap,
+  and ducks the music under the voice.  It does not reach the sound
+  server yet: tests drive it by hand.  It is built by `make audio` when
+  libsndfile and libsamplerate are installed.
+
 * Version 0.1.2 (end of Phase 3; not an official release)
 
 - tui-list-menu-update-entries! replaces a list menu's entries as new

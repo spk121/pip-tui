@@ -88,6 +88,15 @@ PULSE_FOUND := $(shell $(PKG_CONFIG) --exists libpulse && echo yes)
 # guile-sqlite3 is a Scheme module, so it is found by loading it.
 # A guile-sqlite3 new enough to have sqlite-autocommit?.
 SQLITE_FOUND := $(shell $(GUILE) -c '(use-modules (sqlite3)) (exit (defined? (quote sqlite-autocommit?)))' >/dev/null 2>&1 && echo yes)
+# The audio engine of (pip-tui audio): built by `make` and `make audio`
+# when libsndfile and libsamplerate are installed.  Without them,
+# (pip-tui audio) still loads and its procedures do nothing.
+ENGINE_FOUND := $(shell $(PKG_CONFIG) --exists sndfile samplerate && echo yes)
+ENGINE_LIB = piptui-audio.so
+ENGINE_C = audio-engine.c audio-guile.c
+ENGINE_CFLAGS = $(shell $(PKG_CONFIG) sndfile samplerate --cflags)
+ENGINE_LIBS = $(shell $(PKG_CONFIG) sndfile samplerate --libs) -lpthread -lm
+
 PULSE_LIB = piptui-pulseaudio.so
 PULSE_C = pulseaudio.c
 PULSE_CFLAGS = $(shell $(PKG_CONFIG) libpulse --cflags)
@@ -133,7 +142,7 @@ TUI_SCM = \
  pip-tui.scm
 
 # Audio, which works with or without the PulseAudio extension.
-AUDIO_SCM = pulseaudio.scm
+AUDIO_SCM = pulseaudio.scm audio.scm
 
 # Database queries in menus, built only if guile-sqlite3 is installed.
 SQLITE_SCM = sqlite-menu.scm
@@ -160,11 +169,20 @@ core: $(CORE_LIB) $(CORE_GO)
 
 tui: core $(TUI_GO)
 
+AUDIO_LIBS =
 ifeq ($(PULSE_FOUND),yes)
-audio: core $(PULSE_LIB) $(AUDIO_GO)
-else
-audio: core $(AUDIO_GO)
+AUDIO_LIBS += $(PULSE_LIB)
+endif
+ifeq ($(ENGINE_FOUND),yes)
+AUDIO_LIBS += $(ENGINE_LIB)
+endif
+
+audio: core $(AUDIO_LIBS) $(AUDIO_GO)
+ifneq ($(PULSE_FOUND),yes)
 	@echo "libpulse not found: building (pip-tui pulseaudio) without sound"
+endif
+ifneq ($(ENGINE_FOUND),yes)
+	@echo "libsndfile or libsamplerate not found: building (pip-tui audio) without sound"
 endif
 
 ifeq ($(SQLITE_FOUND),yes)
@@ -187,6 +205,9 @@ $(PNG_LIB): $(PNG_C:.c=.o)
 $(PULSE_LIB): $(PULSE_C:.c=.o)
 	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(PULSE_LIBS) -o $@
 
+$(ENGINE_LIB): $(ENGINE_C:.c=.o)
+	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(ENGINE_LIBS) -o $@
+
 bidi.o: bidi.c bidi.h visibility.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(CORE_CFLAGS) -c $< -o $@
 
@@ -198,6 +219,12 @@ pip_png.o: pip_png.c pip_png.h visibility.h
 
 pulseaudio.o: pulseaudio.c pulseaudio.h visibility.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(PULSE_CFLAGS) -c $< -o $@
+
+audio-engine.o: audio-engine.c audio-engine.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ENGINE_CFLAGS) -c $< -o $@
+
+audio-guile.o: audio-guile.c audio-engine.h visibility.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 %.go: %.scm
 	$(SCM_ENV) $(GUILD) compile $(SCMFLAGS) -o $@ $<
@@ -232,6 +259,7 @@ pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.
 sqlite-menu.go: time.go event.go action.go tui-list-menu.go
 png.go:
 pulseaudio.go: action.go event.go
+audio.go:
 pip-image.go: pip-colors.go
 
 check: all
@@ -246,6 +274,9 @@ install: installdirs all
 	$(INSTALL_DATA) $(CORE_LIB) $(DESTDIR)$(guileextensiondir)
 ifeq ($(PULSE_FOUND),yes)
 	$(INSTALL_DATA) $(PULSE_LIB) $(DESTDIR)$(guileextensiondir)
+endif
+ifeq ($(ENGINE_FOUND),yes)
+	$(INSTALL_DATA) $(ENGINE_LIB) $(DESTDIR)$(guileextensiondir)
 endif
 ifeq ($(SQLITE_FOUND),yes)
 	$(INSTALL_DATA) $(SQLITE_SCM) $(DESTDIR)$(pkgguilesitedir)
@@ -263,13 +294,14 @@ uninstall:
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui.so
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-png.so
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-pulseaudio.so
+	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-audio.so
 	-rmdir $(DESTDIR)$(pkgguilesitedir)
 	-rmdir $(DESTDIR)$(pkgguileobjectdir)
 
 clean:
 	-rm -f *.so *.o *.go
 
-TAGS: $(CORE_C) $(PNG_C) $(PULSE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(SQLITE_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
+TAGS: $(CORE_C) $(PNG_C) $(PULSE_C) $(ENGINE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(SQLITE_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
 	etags -o $@ $^
 
 installdirs:

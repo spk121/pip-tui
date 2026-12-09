@@ -21,6 +21,8 @@ and for how the framework works.
   characters), for the widgets. Not needed for `make core`.
 * libunistring and fribidi
 * libpulse, optional: without it, programs run without sound
+* libsndfile and libsamplerate, optional, for the new audio engine
+  `(pip-tui audio)`, which is not yet connected to the sound server
 * libpng, only for `make media`
 * guile-sqlite3, optional, for `make sqlite`: a version with the fixes
   in github.com/spk121/guile-sqlite3, not yet released
@@ -51,7 +53,7 @@ option out and `configure` finds ncursesw by itself.
 ```sh
 make              # core, TUI and audio modules, and sqlite if found
 make core         # only the modules that don't need guile-ncurses
-make audio        # audio module, with sound if libpulse is installed
+make audio        # audio modules, with sound if libpulse is installed
 make sqlite       # database menus (needs guile-sqlite3)
 make media        # PNG extension, plus audio
 make image        # image renderer (needs tui and media)
