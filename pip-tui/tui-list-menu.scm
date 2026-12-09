@@ -726,10 +726,12 @@ text is cut off."
   "Move up (DIR -1) or down (DIR 1) one line: through the current
 entry if it runs off the view that way, otherwise to the next enabled
 entry."
-  (if (current-runs-off? M dir)
-      (scroll-lines! M dir)
-      (let ([i (step M dir)])
-        (when i (move-to! M i)))))
+  (cond
+   [(null? (entries M)) #f]
+   [(current-runs-off? M dir) (scroll-lines! M dir)]
+   [else
+    (let ([i (step M dir)])
+      (when i (move-to! M i)))]))
 
 (define (handle-key M c)
   "Act on the key C.  Return #t if the menu used it."
