@@ -9,7 +9,7 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 (define %unistring-library #f)
 (define %u32-strwidth-c-function #f)
-(define %u32-width-linebreaks #f)
+(define %u32-possible-linebreaks #f)
 
 (define UC_BREAK_UNDEFINED 0)
 (define UC_BREAK_PROHIBITED 1)
@@ -27,28 +27,6 @@ columns that the bytevector's UTF-32 string would occupy."
   (let* ((p-utf32-bytevector (bytevector->pointer utf32-bytevector))
 	 (p-encoding (string->pointer encoding "ASCII")))
     (%u32-strwidth-c-function p-utf32-bytevector p-encoding)))
-
-;; int u32_width_linebreaks (const uint32_t *s, size_t n, int width, int start_column, int at_end_columns, const char *override, const char *encoding, char *p)
-(define (u32-width-linebreaks s-utf32-bv n width start-column at-end-columns encoding p-bv)
-  (assert-bytevector s-utf32-bv)
-  (assert-exact-integer n)
-  (assert-exact-integer width)
-  (assert-exact-integer start-column)
-  (assert-exact-integer at-end-columns)
-  ;; (assert-bytevector override-bv)
-  (assert-string encoding)
-  (let ((p-utf32 (bytevector->pointer s-utf32-bv))
-	(p-encoding (string->pointer encoding "ASCII"))
-	(p-result (bytevector->pointer p-bv)))
-    (%u32-width-linebreaks p-utf32
-			   n
-			   width
-			   start-column
-			   at-end-columns
-			   ;; (bytevector->pointer override-bv)
-			   %null-pointer
-			   p-encoding
-			   p-result)))
 
 (define (string->null-terminated-utf32-bytevector str)
   (let* ((len (string-length str))
@@ -69,48 +47,65 @@ on a character cell terminal."
   ;; Create a null-terminated bytevector containing STR
   (u32-strwidth (string->null-terminated-utf32-bytevector str) "UTF-32"))
 
-(define (string-width-linebreaks str width)
-  "Returns a list that indicates if a character location should be a
-line break if the width of a line is not to exceed WIDTH cells."
-  (assert-string str)
-  (assert-exact-integer width)
+(define (string-possible-linebreaks str)
+  "Return a list with an element for each character of STR: whether a
+line may or must break before it, as a UC_BREAK constant."
   (let* ((n (string-length str))
-	 (s-utf32-bv (string->utf32 str (native-endianness)))
-	 (output-bv (make-bytevector n UC_BREAK_UNDEFINED)))
-    (u32-width-linebreaks s-utf32-bv n width 0 0 "ISO-8859-1" output-bv)
-    (bytevector->u8-list output-bv)))
-  
+         (output-bv (make-bytevector (max 1 n) UC_BREAK_UNDEFINED)))
+    (unless (zero? n)
+      (%u32-possible-linebreaks (bytevector->pointer
+                                 (string->utf32 str (native-endianness)))
+                                n
+                                (string->pointer "UTF-8" "ASCII")
+                                (bytevector->pointer output-bv)))
+    (list-head (bytevector->u8-list output-bv) n)))
+
 (define (string-split-at-line-breaks str width)
+  "Split STR into lines no wider than WIDTH cells, breaking at newlines
+and where the Unicode line-breaking rules allow.  Each line keeps the
+spaces it ends with, which do not count towards its width.  A line
+with nowhere to break may be wider than WIDTH."
   (assert-string str)
   (assert-exact-integer width)
-  (let* ((p (string-width-linebreaks str width))
-	 (idx 0)
-	 (last-idx 0)
-	 (string-list '()))
-    (for-each
-     (lambda (brk)
-       (cond
-	((= brk UC_BREAK_MANDATORY)
-	 (let ((line (substring/copy str last-idx idx)))
-	   (set! string-list (append string-list (list line)))
-	   (set! last-idx (1+ idx))
-	   (set! idx (1+ idx))
-	   line))
-	((= brk UC_BREAK_POSSIBLE)
-	 (let ((line (substring/copy str last-idx idx)))
-	   (set! string-list (append string-list (list line)))
-	   (set! last-idx idx)
-	   (set! idx (1+ idx))
-	   line))
-	(else
-	 (set! idx (1+ idx))
-	 #f)))
-     p)
-    (if (< last-idx (string-length str))
-	(set! string-list
-	  (append string-list
-		  (list (substring/copy str last-idx (string-length str))))))
-    string-list))
+  (let ((breaks (list->vector (string-possible-linebreaks str)))
+        (n (string-length str)))
+    (define (fits? start end)
+      (<= (string-width (string-trim-right (substring str start end) #\space))
+          width))
+    ;; Split the paragraph from START to END, which has no mandatory
+    ;; breaks, at the last break that fits, again and again.
+    (define (split-paragraph start end)
+      (let loop ((start start) (lines '()))
+        (if (>= start end)
+            (reverse lines)
+            ;; Try the breaks after START in order, until one does not
+            ;; fit; the end of the paragraph is a break too.
+            (let try ((i (1+ start)) (best #f))
+              (cond
+               ((and (< i end) (not (= (vector-ref breaks i) UC_BREAK_POSSIBLE)))
+                (try (1+ i) best))
+               ((fits? start i)
+                (if (= i end)
+                    (loop end (cons (substring str start end) lines))
+                    (try (1+ i) i)))
+               (else
+                ;; If nothing fits, take the first break.
+                (let ((cut (or best i)))
+                  (loop cut (cons (substring str start cut) lines)))))))))
+    (let loop ((start 0) (i 0) (lines '()))
+      (cond
+       ((= i n)
+        (append lines
+                (if (< start n) (split-paragraph start n) '())))
+       ((= (vector-ref breaks i) UC_BREAK_MANDATORY)
+        ;; The character at I is the newline, which is dropped.
+        (loop (1+ i) (1+ i)
+              (append lines
+                      (if (= start i)
+                          (list "")
+                          (split-paragraph start i)))))
+       (else
+        (loop start (1+ i) lines))))))
 
 (define (initialize)
   (set! %unistring-library (dynamic-link "libunistring"))
@@ -118,9 +113,9 @@ line break if the width of a line is not to exceed WIDTH cells."
     (pointer->procedure int
 			(dynamic-func "u32_strwidth" %unistring-library)
 			(list '* '*)))
-  (set! %u32-width-linebreaks
-    (pointer->procedure int
-			(dynamic-func "u32_width_linebreaks" %unistring-library)
-			(list '* size_t int int int '* '* '*))))
+  (set! %u32-possible-linebreaks
+    (pointer->procedure void
+			(dynamic-func "u32_possible_linebreaks" %unistring-library)
+			(list '* size_t '* '*))))
 
 (initialize)

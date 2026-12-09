@@ -17,6 +17,7 @@
   #:use-module (ncurses panel)
   #:use-module (pip-tui event)
   #:use-module (pip-tui pip-colors)
+  #:use-module ((pip-tui unistring) #:select (string-width))
   #:use-module (pip-tui action-map)
   #:use-module (pip-tui tui-widget)
   #:export (call-with-test-screen
@@ -80,12 +81,20 @@ Return what PROC returns."
 (define (cell-string y x)
   (apply string (xchar-chars (cell y x))))
 
+(define (row-string y x width)
+  "The text of WIDTH columns of line Y from column X.  A wide character
+fills two cells, and ncurses reports it in both, so the second cell is
+skipped."
+  (let loop ([col x] [acc '()])
+    (if (>= col (+ x width))
+        (string-concatenate-reverse acc)
+        (let ([str (cell-string y col)])
+          (loop (+ col (max 1 (string-width str))) (cons str acc))))))
+
 (define (screen-line y)
   "Return line Y of the screen as a string, without trailing spaces."
   (screen-refresh!)
-  (string-trim-right
-   (apply string-append
-          (map (lambda (x) (cell-string y x)) (iota (cadr (getmaxyx (curscr))))))))
+  (string-trim-right (row-string y 0 (cadr (getmaxyx (curscr))))))
 
 (define (screen-lines)
   "Return every line of the screen, without trailing spaces."
@@ -95,10 +104,7 @@ Return what PROC returns."
   "Return the HEIGHT lines of WIDTH columns whose top-left corner is at
 line Y, column X, as a list of strings, keeping trailing spaces."
   (screen-refresh!)
-  (map (lambda (row)
-         (apply string-append
-                (map (lambda (col) (cell-string row col))
-                     (iota width x))))
+  (map (lambda (row) (row-string row x width))
        (iota height y)))
 
 (define (screen-find str)
@@ -108,7 +114,8 @@ screen, or #f."
     (cond
      [(null? lines) #f]
      [(string-contains (car lines) str)
-      => (lambda (x) (list y x))]
+      ;; Wide characters before the match take two columns each.
+      => (lambda (i) (list y (string-width (substring (car lines) 0 i))))]
      [else (loop (1+ y) (cdr lines))])))
 
 (define (screen-colors y x)

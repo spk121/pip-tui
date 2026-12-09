@@ -292,8 +292,9 @@ by coords-list."
       ;; There is no room to draw anything
       coords-list]
      [else
-      ;; Convert the fraction into progress bar 1/8ths
-      (let* ([eighths (inexact->exact (round (* 8 ratio width)))]
+      ;; Convert the fraction into progress bar 1/8ths.  A fraction
+      ;; outside 0 to 1 draws an empty or a full bar.
+      (let* ([eighths (inexact->exact (round (* 8 (max 0 (min 1 ratio)) width)))]
 	     [full-blocks (quotient eighths 8)]
 	     [last-block (remainder eighths 8)]
 	     [text (string-append (make-string full-blocks FULL_BLOCK))])
@@ -369,7 +370,9 @@ hotspot region."
     (set! x0 (+ x0 (coords-get-start-x coords-list)))
     (set! x1 (+ x1 (coords-get-start-x coords-list)))
 
-    (do ((j y0 (1+ j))) ((> j y1))
+    ;; Rows outside the area, such as a link below the bottom of the
+    ;; window, are skipped.
+    (do ((j (max y0 start-y) (1+ j))) ((> j (min y1 (+ start-y height -1))))
       (highlight
        j
        (if (and (not full-width) (= j y0)) x0 start-x)

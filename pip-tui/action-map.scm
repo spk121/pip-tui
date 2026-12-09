@@ -18,6 +18,7 @@
             action-map-remove-action-entries-by-name!
             action-map-remove-action-entries-by-target!
             action-map-add-action!
+            action-map-add-action-first!
             action-map-change-action-entry-state!
             action-map-enable-action-entry!
             action-map-disable-action-entry!
@@ -155,6 +156,15 @@ map AMAP."
   (set-entries! amap
                 (append! (get-entries amap)
                          (list (cons action target)))))
+
+(define (action-map-add-action-first! amap action target)
+  "Add ACTION with its TARGET to the action map AMAP, before every other
+action, so that it sees mouse and symbolic events first.  A modal
+dialog uses this to take the mouse."
+  (assert-action-map amap)
+  (assert-action action)
+  (action-map-remove-action-entry! amap (action-get-name action) target)
+  (set-entries! amap (cons (cons action target) (get-entries amap))))
 
 (define (action-map-change-action-entry-state! amap name target state)
   "This searches an action map AMAP for an action with the given NAME

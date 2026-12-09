@@ -11,6 +11,7 @@
 	    string-pad-beginning-and-end-to-width
 	    string-untabify
 	    string-render
+	    string-replace-controls-and-pua
 	    substring-width
 	    string-trim-right-to-width
 	    substring-list

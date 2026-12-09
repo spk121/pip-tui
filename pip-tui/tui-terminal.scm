@@ -159,9 +159,9 @@ called with the terminal when a hotspot is selected."
 
 (define-method (widget-draw (TT <tui-terminal>) coords-list)
   (let ([panel (%panel TT)]
-        [text (%text TT)]
-        [n (inexact->exact (round (* TERMINAL_CHARACTERS_PER_SECOND
-                                     (- (now) (%draw-start-time TT)))))]
+        [text (->string (%text TT))]
+        [n (max 0 (inexact->exact (round (* TERMINAL_CHARACTERS_PER_SECOND
+                                            (- (now) (%draw-start-time TT))))))]
         [nprev (%draw-last-update-count TT)]
         )
     (when (and (eq? (%state TT) 'drawing) (> n (%rendered-text-length TT)))
@@ -177,7 +177,7 @@ called with the terminal when a hotspot is selected."
                        #:bg-color (widget-bg-color TT)
                        #:max-codepoints n)
           (when (> n nprev)
-                (let* ((new-rendered-text (string-render (%text TT) 4 (coords-get-width coords-list) 'left #f))
+                (let* ((new-rendered-text (string-render text 4 (coords-get-width coords-list) 'left #f))
                        (strlist (string-list-truncate! new-rendered-text n))
                        (new-text (apply string-append strlist)))
               
@@ -306,7 +306,7 @@ longer redraw it."
 		 (eq? BUTTON1_CLICKED (fifth m))))
 	(let ([pos (mouse-trafo (%panel TT) (third m) (second m) #f)]
 	      [content (widget-content-coords TT)])
-	  (when pos
+	  (and pos
 	    ;; Hotspots are positioned relative to the text, which starts
 	    ;; inside the border and padding.  A click outside the text
 	    ;; area is ignored: a link that wraps would otherwise match
@@ -316,7 +316,8 @@ longer redraw it."
 		   [spot (and (< -1 y (coords-get-height content))
 			      (< -1 x (coords-get-width content))
 			      (check-for-hotspot TT y x))])
-	      (when spot
+	      (and spot
+		(begin
 		(%set-hotspot-cur! TT spot)
 		(render TT)
 
@@ -325,7 +326,7 @@ longer redraw it."
 		  ((%completion-cb TT) TT))
 		
 		;; Return #t to indicate we've used up this event.
-		#t))))]
+		#t)))))]
 
        [else #f]))))
 
