@@ -414,7 +414,11 @@ list menu M before the entry at INDEX, or at the end if INDEX is not
 given.  In an alphabetical menu, the entry goes in its alphabetical
 place instead.  The cursor stays on the entry it was on."
   (let* ([n (tui-list-menu-length M)]
-         [i (if index (max 0 (min index n)) n)])
+         ;; An alphabetical menu ignores the index, so that an entry
+         ;; whose label equals others' goes after them.
+         [i (if (and index (not (slot-ref M 'alphabetical)))
+                (max 0 (min index n))
+                n)])
     (replace-entries! M (append (take (entries M) i)
                                 (list (->entry entry))
                                 (drop (entries M) i)))))

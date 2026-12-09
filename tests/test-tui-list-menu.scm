@@ -262,7 +262,11 @@
     (tui-list-menu-append! m '("b" #:data 3))
     (test-equal "equal labels stay in the order they were added"
       '(#f 1 2 3)
-      (map (lambda (i) (tui-list-menu-data m i)) (iota 4)))))
+      (map (lambda (i) (tui-list-menu-data m i)) (iota 4)))
+    (tui-list-menu-insert! m '("b" #:data 4) 0)
+    (test-equal "also when inserted at an index"
+      '(#f 1 2 3 4)
+      (map (lambda (i) (tui-list-menu-data m i)) (iota 5)))))
 
 (with-test-screen (12 30)
   (let ([m (tui-list-menu-new 0 0 8 10 '("c" "a" "b") #:collation 'codepoint)])
