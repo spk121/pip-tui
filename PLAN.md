@@ -303,8 +303,8 @@ The music and voice streams play sources, which the feeder thread reads:
 - **command**: raw samples read from the standard output of a child
   process.  This is how online streams play: something like `ffmpeg
   -i URL -f f32le -ar 48000 -ac 2 -` deals with HTTP, TLS, codecs and
-  reconnecting, which pip-tui need not.  It settles the old open
-  question in favour of a child process.
+  reconnecting, which pip-tui need not.  A child process is the
+  choice for now; decoding streams inside pip-tui may come later.
 - **chiptune**: the tone and noise generator, below.
 
 The music stream has a slot for the next source as well as the current
@@ -342,8 +342,8 @@ Stations live in Scheme, in a new `(pip-tui radio)`; the engine only
 plays sources and reports positions.
 
 A station has a name, its songs (files, a stream URL, or a chiptune
-song), and its place: which song, and how far into it.  It plays in one
-of two modes:
+song), and its place: which song, and how far into it.  Each station is
+made in one of two modes, chosen by the program:
 
 - **resume** picks up where the station was left.
 - **live** behaves as if the station had kept playing while the radio
@@ -358,9 +358,9 @@ reconnects when it is tuned again.
 
 ### Voice
 
-Only one voice sound plays at a time, and a new one replaces it.  It can
-lower the music while it plays (`#:duck 0.3`), with a short ramp down
-and back.  It ends with `(audio-voice-ended ID finished)`, or
+Only one voice sound plays at a time, and a new one replaces it.  By
+default it lowers the music to 30% while it plays, with a short ramp
+down and back; `#:duck 1.0` leaves the music alone.  It ends with `(audio-voice-ended ID finished)`, or
 `(audio-voice-ended ID stopped)` when stopped early.
 
 ### Loops and effects
@@ -411,7 +411,7 @@ ms, so that nothing clicks.
 (chiptune-commit! SOURCE TIME)  (chiptune-commit-point SOURCE)
 
 ;; Voice
-(voice-play! PATH #:duck LEVEL)      => ID
+(voice-play! PATH #:duck LEVEL)      => ID   ; LEVEL defaults to 0.3
 (voice-stop! #:fade SECONDS)
 
 ;; Samples, loops and effects
@@ -423,7 +423,7 @@ ms, so that nothing clicks.
 (effect-time)                        ; the effects stream's clock
 
 ;; (pip-tui radio)
-(make-station NAME SONGS #:mode 'resume)
+(make-station NAME SONGS #:mode MODE) ; 'resume or 'live
 (radio-tune! STATION)  (radio-skip!)  (radio-off!)
 (station-place STATION)              => (INDEX . SECONDS)
 ```
@@ -463,11 +463,6 @@ The current API, `tone`, `noise`, `Beep` and
 `pulseaudio-set-write-cb!` with its numbered channels, is replaced.
 The project is pre-alpha, so it is not kept alongside; `pulseaudio-demo`
 moves to the new API.
-
-### Open questions
-
-- Should stations default to resume or live?
-- Should a voice message duck the music by default?
 
 ## Phase 5: Applications
 
