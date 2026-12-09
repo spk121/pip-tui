@@ -152,6 +152,13 @@
         "         risk of addiction.↓")
       (region 0 0 4 28))
     (test-equal "without leaving it" "Mentats" (tui-list-menu-current-label m))
+    (tui-list-menu-update-entries! m aid)
+    (test-equal "updating with the same entries keeps the view"
+      '("         Intelligence and  ↑"
+        "         Perception for a"
+        "         while, at some"
+        "         risk of addiction.↓")
+      (region 0 0 4 28))
     (press m KEY_DOWN)
     (test-equal "then moves on, with the top entry starting above the menu"
       '("         Perception for a  ↑"

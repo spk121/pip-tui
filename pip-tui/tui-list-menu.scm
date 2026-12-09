@@ -392,16 +392,20 @@ first, or I itself if no entry is enabled, or #f if there are none."
             (find (lambda (j) (entry-enabled? (list-ref lst j))) (reverse (iota i)))
             i))])))
 
-(define (update! M)
-  "Keep the cursor on an entry, preferably an enabled one, scroll so
-that it is shown, then draw the menu."
+(define (fix-current! M)
+  "Keep the cursor on an entry, preferably an enabled one."
   (let ([c (current M)])
     (slot-set! M 'current
                (and (pair? (entries M))
                     (if (and c (< c (tui-list-menu-length M))
                              (entry-enabled? (list-ref (entries M) c)))
                         c
-                        (nearest-enabled M (or c 0))))))
+                        (nearest-enabled M (or c 0)))))))
+
+(define (update! M)
+  "Keep the cursor on an entry, preferably an enabled one, scroll so
+that it is shown, then draw the menu."
+  (fix-current! M)
   (scroll-to-current! M)
   (widget-render! M))
 
@@ -438,8 +442,13 @@ label or value does, the menu sends list-menu-change."
                                (or i
                                    (and (current M) (min (current M) (1- (length es))))
                                    0)))
-    (slot-set! M 'top (min (slot-ref M 'top) (max 0 (1- (length es)))))
-    (update! M)
+    (fix-current! M)
+    ;; Scroll only if the current entry is out of view, so that a tall
+    ;; entry scrolled partway through stays where it was.
+    (if (current-shown? M)
+        (begin (clamp-top! M) (clamp-left! M))
+        (scroll-to-current! M))
+    (widget-render! M)
     (let ([new (and (current M) (list-ref (entries M) (current M)))])
       (when (and new
                  (not (and old
@@ -621,6 +630,17 @@ from its first line."
          [(> end (+ top h)) (slot-set! M 'top (min start (- end h)))])))
     (clamp-top! M)
     (clamp-left! M)))
+
+(define (current-shown? M)
+  "Whether any line of the current entry is in view."
+  (let* ([h (view-height M)]
+         [w (text-width M)]
+         [c (current M)])
+    (and c (positive? h)
+         (let* ([start (entry-start M c w)]
+                [end (+ start (entry-height M (list-ref (entries M) c) w))]
+                [top (slot-ref M 'top)])
+           (and (< start (+ top h)) (> end top))))))
 
 (define (scroll-lines! M delta)
   (slot-set! M 'top (+ (slot-ref M 'top) delta))
