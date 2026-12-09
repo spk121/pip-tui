@@ -251,20 +251,22 @@
 
 (define (read-line-before sock deadline)
   ;; The next line from SOCK, or #f if it does not come before the
-  ;; deadline or the connection closes.
-  (let loop ((acc '()))
-    (if (char-ready? sock)
-        (let ((c (read-char sock)))
-          (cond
-           ((eof-object? c) #f)
-           ((char=? c #\newline) (list->string (reverse acc)))
-           (else (loop (cons c acc)))))
-        (let ((left (seconds-left deadline)))
-          (and (positive? left)
-               (call-with-values (lambda () (select-timeout (min left 0.05)))
-                 (lambda (s us)
-                   (select (list sock) '() '() s us)
-                   (loop acc))))))))
+  ;; deadline, is too long, or the connection closes.
+  (let loop ((acc '()) (n 0))
+    (cond
+     ((or (> n max-line-length) (not (positive? (seconds-left deadline)))) #f)
+     ((char-ready? sock)
+      (let ((c (read-char sock)))
+        (cond
+         ((eof-object? c) #f)
+         ((char=? c #\newline) (list->string (reverse acc)))
+         (else (loop (cons c acc) (1+ n))))))
+     (else
+      (call-with-values
+          (lambda () (select-timeout (min (seconds-left deadline) 0.05)))
+        (lambda (s us)
+          (select (list sock) '() '() s us)
+          (loop acc n)))))))
 
 (define (read-report sock deadline class)
   ;; The next report of class CLASS, a string, or #f.  Lines that are

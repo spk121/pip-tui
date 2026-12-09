@@ -34,9 +34,13 @@
 ;; A fake gpsd
 
 ;; It listens on a free port of 127.0.0.1 and serves one connection:
-;; it sends GREETING, if any, then reads commands, which end with a
+;; it sends GREETING, if any, or calls it with the connection if it is
+;; a procedure, then reads commands, which end with a
 ;; semicolon, and answers each with the lines (ANSWER COMMAND), until
 ;; the client hangs up.  It returns the port.
+
+;; The fake gpsd may write after the client has hung up.
+(sigaction SIGPIPE SIG_IGN)
 
 (define version-line
   "{\"class\":\"VERSION\",\"release\":\"3.25\",\"rev\":\"3.25\",\"proto_major\":3,\"proto_minor\":15}")
@@ -53,8 +57,10 @@
            (close-port listener)
            (catch #t
              (lambda ()
-               (when greeting
-                 (display greeting conn) (newline conn) (force-output conn))
+               (cond
+                ((procedure? greeting) (greeting conn))
+                (greeting
+                 (display greeting conn) (newline conn) (force-output conn)))
                (let loop ((acc '()))
                  (let ((c (read-char conn)))
                    (cond
@@ -140,6 +146,34 @@
   (lambda (v t)
     (test-equal "or for a server that does not answer" #f v)
     (test-assert "within the timeout" (< t 1))))
+
+(define (flood text)
+  ;; A greeting that sends TEXT over and over until the client hangs up.
+  (lambda (conn)
+    (let loop ()
+      (display text conn)
+      (force-output conn)
+      (loop))))
+
+(call-with-values
+    (lambda ()
+      (elapsed (lambda ()
+                 (gpsd-available? #:host "127.0.0.1" #:timeout 0.3
+                                  #:port (fake-gpsd (lambda (c) '())
+                                                    #:greeting (flood "{\"class\":\"SKY\"}\n"))))))
+  (lambda (v t)
+    (test-equal "or for a server that sends other reports without end" #f v)
+    (test-assert "still within the timeout" (< t 1))))
+
+(call-with-values
+    (lambda ()
+      (elapsed (lambda ()
+                 (gpsd-available? #:host "127.0.0.1" #:timeout 5
+                                  #:port (fake-gpsd (lambda (c) '())
+                                                    #:greeting (flood (make-string 1000 #\x)))))))
+  (lambda (v t)
+    (test-equal "or for a line without end" #f v)
+    (test-assert "which is given up before the timeout" (< t 4))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; gpsd-fix
