@@ -297,6 +297,11 @@ its target widget."
 (define (widget-resize! w height width)
   "Resize the widget W and draw it again."
   (resize (widget-panel w) height width)
+  ;; The panel library repaints what a panel uncovers when it moves,
+  ;; but not when its window shrinks, so mark everything underneath
+  ;; as changed.
+  (touchwin (stdscr))
+  (panels-for-each touchwin)
   ;; Derived state, such as wrapped text, may depend on the size.
   (widget-prepare! w)
   (widget-render! w))
