@@ -19,6 +19,13 @@ pip-tui NEWS                                              -*- outline -*-
 - New widget: tui-button, pressed with Enter, Space or a click, and
   highlighted while it has the focus or the mouse pointer is over it.
   It sends (button-press LABEL BUTTON).
+- New widget: tui-notebook, pages of widgets chosen with tabs: labels
+  on a line along the bottom or top of the screen, the current one in
+  a box or in bold, highlighted on hover.  It shows the widgets of the
+  current page and hides the rest; tui-notebook-attach! also keeps the
+  keyboard focus to the page shown.  It sends (notebook-change INDEX
+  LABEL NOTEBOOK).  See examples/tui-notebook-demo.scm.
+- Hidden widgets get no key or mouse events.
 - New widget: tui-dialog, a message of word-wrapped paragraphs with
   zero, one or two buttons, or an [x] to close it if it has none.
   tui-dialog-open! makes it modal; it sends (dialog-close INDEX LABEL

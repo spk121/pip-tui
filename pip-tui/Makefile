@@ -121,6 +121,7 @@ TUI_SCM = \
  tui-list-menu.scm \
  tui-button.scm \
  tui-dialog.scm \
+ tui-notebook.scm \
  pip-tui.scm
 
 # Audio, which works with or without the PulseAudio extension.
@@ -204,7 +205,8 @@ tui-menubar.go: data-lib.go event.go tui-action.go tui-widget.go tui-label.go
 tui-list-menu.go: data-lib.go string-lib.go coords.go event.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go
 tui-button.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go
 tui-dialog.go: pip-colors.go string-lib.go coords.go event.go action-map.go render-lib.go tui-action.go tui-widget.go tui-button.go
-pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go tui-list-menu.go tui-button.go tui-dialog.go
+tui-notebook.go: string-lib.go coords.go event.go action-map.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go tui-button.go
+pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go tui-list-menu.go tui-button.go tui-dialog.go tui-notebook.go
 png.go:
 pulseaudio.go: action.go event.go
 pip-image.go: pip-colors.go
