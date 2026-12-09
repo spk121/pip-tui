@@ -29,7 +29,8 @@
     (pip-tui tui-button)
     (pip-tui tui-dialog)
     (pip-tui tui-notebook)
-    (pip-tui tui-entry)))
+    (pip-tui tui-entry)
+    (pip-tui tui-text-area)))
 
 ;; Make every binding exported by the modules above part of this
 ;; module's public interface.

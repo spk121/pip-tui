@@ -22,6 +22,10 @@ pip-tui NEWS                                              -*- outline -*-
 - New widget: tui-entry, a one-line text entry with an optional
   prompt, which scrolls sideways and submits on Enter.  It sends
   (entry-change TEXT ENTRY) and (entry-submit TEXT ENTRY).
+- New widget: tui-text-area, multi-line text editing in which Enter
+  starts a new line, with up to two buttons, OK and Cancel by default.
+  It sends (text-area-submit TEXT AREA), (text-area-cancel TEXT AREA)
+  and (text-area-change TEXT AREA).
 - New widget: tui-notebook, pages of widgets chosen with tabs: labels
   on a line along the bottom or top of the screen, the current one in
   a box or in bold, highlighted on hover.  It shows the widgets of the
