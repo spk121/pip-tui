@@ -24,8 +24,7 @@ and for how the framework works.
 * libsndfile and libsamplerate, optional, for the new audio engine
   `(pip-tui audio)`, which also needs libpulse to make sound
 * libpng, optional, for `(pip-tui image)`, which loads PNGs and
-  draws them with sextant block characters (U+1FB00 to U+1FB3B); also
-  for the older `make media`
+  draws them with sextant block characters (U+1FB00 to U+1FB3B)
 * guile-sqlite3, optional, for `make sqlite`: a version with the fixes
   in github.com/spk121/guile-sqlite3, not yet released
 * A terminal with 256 colours and a UTF-8 locale (for example
@@ -57,8 +56,6 @@ make              # core, TUI, audio and image modules, and sqlite if found
 make core         # only the modules that don't need guile-ncurses
 make audio        # audio modules, with sound if libpulse is installed
 make sqlite       # database menus (needs guile-sqlite3)
-make media        # PNG extension, plus audio
-make image        # image renderer (needs tui and media)
 make check        # unit tests
 make check-core   # only the tests that don't need guile-ncurses
 make install      # install the core and TUI modules
@@ -93,7 +90,6 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `highlight-test.scm` | Highlighting part of a label |
 | `color-table.scm`, `color-names-table.scm` | The 256-colour palette and its names |
 | `tui-image-demo.scm` | A picture in a tui-image and in an image viewer: drag, wheel, size buttons, and clicks that name a pixel and a grid square (needs libpng) |
-| `png-dither-demo.scm` | A PNG drawn with block characters (needs `make media image`) |
 | `audio-demo.scm` | Typing clicks from the chiptune generator (silent without the audio engine or a sound server) |
 
 The progress bar, label-resize and gpsd demos end by themselves. The menubar,

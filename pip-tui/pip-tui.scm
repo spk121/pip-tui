@@ -7,9 +7,8 @@
 ;;;
 ;;; The audio modules ((pip-tui audio), (pip-tui chiptune) and
 ;;; (pip-tui radio)), the support libraries
-;;; (pip-tui gpsd) and (pip-tui sqlite-menu), and the multimedia modules
-;;; ((pip-tui png), (pip-tui pip-image)), built by `make media', are not
-;;; re-exported here.
+;;; (pip-tui gpsd) and (pip-tui sqlite-menu), and the image modules
+;;; ((pip-tui image) and (pip-tui tui-image)) are not re-exported here.
 
 (define-module (pip-tui pip-tui))
 

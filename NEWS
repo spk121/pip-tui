@@ -72,6 +72,11 @@ pip-tui NEWS                                              -*- outline -*-
   (image-click X Y VIEWER), X and Y in pixels of the original image,
   for using a picture as a map: rendering-cell->source maps a cell
   back.  New demo tui-image-demo.
+- The old image modules, (pip-tui png) and (pip-tui pip-image), their
+  extension piptui-png.so and png-dither-demo are removed, and with
+  them `make media`, `make image` and `make install-media`.
+  (pip-tui image) and (pip-tui tui-image) replace them, built and
+  installed by `make` and `make install`.
 - Colour pairs are kept in a hash table, and when ncurses can make no
   more, the nearest pair already made is used.
 - pip-boy-demo makes sound: its tabs clunk, and its RADIO page plays

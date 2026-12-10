@@ -88,24 +88,13 @@ audio:
 sqlite:
 	$(MAKE) -C pip-tui sqlite
 
-# PNG extension, plus audio.
-media:
-	$(MAKE) -C pip-tui media
-
-# Image renderer (needs both tui and media).
-image:
-	$(MAKE) -C pip-tui image
-
-install-media:
-	$(MAKE) -C pip-tui install-media
-
 install: all
 	$(MAKE) -C pip-tui install
 
 TAGS:
 	$(MAKE) -C pip-tui TAGS
 
-.PHONY: all core tui audio sqlite media image install install-media uninstall clean check check-core dist TAGS
+.PHONY: all core tui audio sqlite install uninstall clean check check-core dist TAGS
 
 # install-html:
 # install-dvi:

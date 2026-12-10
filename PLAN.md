@@ -216,8 +216,8 @@ Phase 3 is complete; it ends at version 0.1.2.
         and arrows, the wheel for the size, and `image-click` with the
         pixel of the original image.  `tests/test-tui-image.scm` and
         `examples/tui-image-demo.scm`.
-  - [ ] Take the old `png.scm`, `pip-image.scm`, `pip_png.c` and
-        `png-dither-demo.scm` away.
+  - [x] Take the old `png.scm`, `pip-image.scm`, `pip_png.c` and
+        `png-dither-demo.scm` away, with `make media` and `make image`.
 - [x] Audio engine: replace the single chiptune stream with the design
       in "Audio design" below.  The demos use it, and the old
       `(pip-tui pulseaudio)` is gone.
