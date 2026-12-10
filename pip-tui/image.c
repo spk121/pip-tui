@@ -256,18 +256,19 @@ pattern_codepoint (int p)
    light with its error added, passes what its colour misses on with
    Floyd and Steinberg's weights.  The six pixels of a cell are matched
    together, so the error goes to the nearest pixels not yet matched:
-   7/16 to the right, to the pixel on the same line in the next cell,
-   and 3/16, 5/16 and 1/16 below left, below and below right, on the
-   top line of the next row of cells.  At the edges of the image, the
-   shares of pixels that are not there go to the others, so that no
-   error is lost but at the last cell.  Pixel K shows FG if bit K of
-   PATTERN is set, and otherwise BG.  */
+   7/16 to the right, shared across the next cell on the same line,
+   and 3/16, 5/16 and 1/16 below left, below and below right, shared
+   across the lines of the next row of cells.  At the edges of the
+   image, the shares of pixels that are not there go to the others, so
+   that no error is lost but at the last cell.  Pixel K shows FG if bit
+   K of PATTERN is set, and otherwise BG.  */
 static void
 diffuse (float *err, int w, int h, int col, int row, double lin[6][3],
          const uint8_t *pal, int fg, int bg, int pattern)
 {
-  static const double weight[4] = { 7.0, 3.0, 5.0, 1.0 };
-  int below = row * 3 + 3;
+  static const double weight[3] = { 3.0, 5.0, 1.0 };
+  int right = col < (w - 1) / 2 ? col * 2 + 2 : -1;
+  int below = row < (h - 1) / 3 ? row * 3 + 3 : -1;
   for (int k = 0; k < 6; k++)
     {
       int x = col * 2 + (k & 1), y = row * 3 + (k >> 1);
@@ -277,23 +278,39 @@ diffuse (float *err, int w, int h, int col, int row, double lin[6][3],
       double e[3];
       for (int ch = 0; ch < 3; ch++)
         e[ch] = lin[k][ch] - srgb_to_linear_table[c[ch]];
-      int tx[4] = { col * 2 + 2, x - 1, x, x + 1 };
-      int ty[4] = { y, below, below, below };
-      int ok[4];
+      int tx[11], ty[11], count = 0;
+      double wt[11];
       double total = 0;
-      for (int t = 0; t < 4; t++)
+      if (right >= 0)
         {
-          ok[t] = tx[t] >= 0 && tx[t] < w && ty[t] < h;
-          if (ok[t])
-            total += weight[t];
+          int n = w - right < 2 ? w - right : 2;
+          for (int j = 0; j < n; j++)
+            {
+              tx[count] = right + j;
+              ty[count] = y;
+              wt[count++] = 7.0 / n;
+              total += 7.0 / n;
+            }
         }
-      for (int t = 0; t < 4; t++)
-        if (ok[t])
-          {
-            size_t o = ((size_t) ty[t] * w + tx[t]) * 3;
-            for (int ch = 0; ch < 3; ch++)
-              err[o + ch] += e[ch] * weight[t] / total;
-          }
+      if (below >= 0)
+        {
+          int n = h - below < 3 ? h - below : 3;
+          for (int t = 0; t < 3; t++)
+            if (x + (t - 1) >= 0 && x + (t - 1) < w)
+              for (int j = 0; j < n; j++)
+                {
+                  tx[count] = x + (t - 1);
+                  ty[count] = below + j;
+                  wt[count++] = weight[t] / n;
+                  total += weight[t] / n;
+                }
+        }
+      for (int t = 0; t < count; t++)
+        {
+          size_t o = ((size_t) ty[t] * w + tx[t]) * 3;
+          for (int ch = 0; ch < 3; ch++)
+            err[o + ch] += e[ch] * wt[t] / total;
+        }
     }
 }
 

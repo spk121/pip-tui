@@ -296,6 +296,14 @@ each pixel taking the nearer of the two."
         (> (abs (- plain want)) 0.01))
       (test-assert "dithered, it averages out"
         (< (abs (- dithered want)) 0.002)))
+    (for-each
+     (lambda (size)
+       (let* ((img (solid (car size) (cadr size) '(128 128 128)))
+              (r (image->rendering img #:colors '(16 231) #:dither? #t)))
+         (test-assert (format #f "black and white dithering preserves brightness at ~ax~a"
+                              (car size) (cadr size))
+           (< (abs (- (mean-linear-blue img r) (srgb->linear 128))) 0.03))))
+     '((60 60) (61 61) (61 60) (60 61) (1 90) (90 1)))
     (test-equal "an image of odd size is dithered, edges and all" '(3 3)
       (let ((r (image->rendering (random-image 5 7 (seed->random-state 4)) #:dither? #t)))
         (list (rendering-columns r) (rendering-rows r))))
