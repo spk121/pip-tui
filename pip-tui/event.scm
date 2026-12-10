@@ -51,46 +51,51 @@
      (typecheck val 'mevent (@ (ncurses curses) mevent?)))))
 
 (define (kbd-event-new key-or-char)
-  ;; FIXME assert integer or char
+  "An event for KEY-OR-CHAR: a character, or an exact integer key code."
+  (check-type "kbd-event-new" (lambda (k) (or (char? k) (exact-integer? k)))
+              key-or-char "a character or an exact integer key code")
   (event-new 'kbd key-or-char))
 
+;; Each predicate is #f for what is not an event.
+(define (event-of-type? x type)
+  (and (event? x) (eq? (event-get-type x) type)))
+
 (define (kbd-event? x)
-  (assert-event x)
-  (eq? (event-get-type x) 'kbd))
+  (event-of-type? x 'kbd))
 
 (define (mouse-event-new mevent)
   (assert-mevent mevent)
   (event-new 'mouse mevent))
 
 (define (mouse-event? x)
-  (assert-event x)
-  (eq? (event-get-type x) 'mouse))
+  (event-of-type? x 'mouse))
 
 (define (signal-event-new posix-signal-id)
+  (check-type "signal-event-new" exact-positive-integer? posix-signal-id
+              "a signal number")
   (event-new 'signal posix-signal-id))
 
 (define (signal-event? x)
-  (assert-event x)
-  (eq? (event-get-type x) 'signal))
+  (event-of-type? x 'signal))
 
 (define (resize-event-new x)
   (event-new 'resize x))
 
 (define (resize-event? x)
-  (assert-event x)
-  (eq? (event-get-type x) 'resize))
+  (event-of-type? x 'resize))
 
 (define (symbolic-event-new sym data)
+  (check-type "symbolic-event-new" symbol? sym "a symbol")
   (event-new 'symbolic (cons sym data)))
 
 (define (symbolic-event? x)
-  (assert-event x)
-  (eq? (event-get-type x) 'symbolic))
+  (event-of-type? x 'symbolic))
 
 (define (idle-event-new time-cur delta-time)
+  (check-type "idle-event-new" real? time-cur "a time, a real number")
+  (check-type "idle-event-new" non-negative-real? delta-time
+              "a time since the last, a real number 0 or more")
   (event-new 'idle (cons time-cur delta-time)))
 
 (define (idle-event? x)
-  (assert-event x)
-  (eq? (event-get-type x) 'idle))
-	
+  (event-of-type? x 'idle))
