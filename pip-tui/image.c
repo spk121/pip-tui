@@ -111,7 +111,11 @@ image_load_png (SCM filename)
 
   image.format = PNG_FORMAT_RGB;
   size_t size = PNG_IMAGE_SIZE (image);
+  /* The image is freed if making the bytevector throws.  */
+  scm_dynwind_begin (0);
+  scm_dynwind_unwind_handler ((void (*) (void *)) png_image_free, &image, 0);
   SCM bv = scm_c_make_bytevector (size);
+  scm_dynwind_end ();
   /* Transparency is not handled: an image with alpha is composed onto
      black.  */
   png_color black = { 0, 0, 0 };
@@ -173,6 +177,9 @@ image_resize (SCM pixels, SCM sw, SCM sh, SCM snew_w, SCM snew_h)
                     scm_list_2 (sw, sh));
   const uint8_t *src = (const uint8_t *) SCM_BYTEVECTOR_CONTENTS (pixels);
 
+  /* The result first: once the buffers below are made, nothing may
+     throw until they are freed.  */
+  SCM out = scm_c_make_bytevector ((size_t) nw * nh * 3);
   size_t wmax = (w > h ? w : h) / (nw < nh ? nw : nh) + 3;
   double *wt = malloc (wmax * sizeof *wt);
   float *tmp = malloc ((size_t) nw * h * 3 * sizeof *tmp);
@@ -203,7 +210,6 @@ image_resize (SCM pixels, SCM sw, SCM sh, SCM snew_w, SCM snew_h)
     }
 
   /* Down, into the result.  */
-  SCM out = scm_c_make_bytevector ((size_t) nw * nh * 3);
   uint8_t *dst = (uint8_t *) SCM_BYTEVECTOR_CONTENTS (out);
   for (int y = 0; y < nh; y++)
     {
@@ -277,7 +283,8 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
   for (int c = 0; c < n; c++)
     rgb_to_lab (pal + 3 * c, pal_lab[c]);
 
-  int cols = (w + 1) / 2, rows = (h + 2) / 3;
+  /* Not (w + 1) / 2, which overflows at INT_MAX.  */
+  int cols = w / 2 + w % 2, rows = h / 3 + (h % 3 != 0);
   size_t cells = (size_t) cols * rows;
   SCM s_cp = scm_make_u32vector (scm_from_size_t (cells), SCM_INUM0);
   SCM s_fg = scm_make_u8vector (scm_from_size_t (cells), SCM_INUM0);
