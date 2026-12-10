@@ -47,6 +47,7 @@
   #:use-module (pip-tui tui-action)
   #:use-module (pip-tui tui-widget)
   #:use-module (pip-tui tui-button)
+  #:use-module (pip-tui typecheck)
   #:export (<tui-dialog>
             tui-dialog?
             tui-dialog-new
@@ -89,8 +90,17 @@
   "I, or the nearest index of a button of the dialog D."
   (max 0 (min i (1- (length (slot-ref D 'buttons))))))
 
+(define (check-text who text)
+  (check-type who (lambda (t) (or (string? t) (and (list? t) (every string? t))))
+              text "a string or a list of strings"))
+
+(define (check-default-button who i)
+  (check-type who exact-integer? i "an exact integer"))
+
 (define-method (initialize (D <tui-dialog>) initargs)
   (check-buttons (get-keyword #:buttons initargs '("OK")))
+  (check-text "tui-dialog-new" (get-keyword #:text initargs ""))
+  (check-default-button "tui-dialog-new" (get-keyword #:default-button initargs 0))
   (next-method)
   (slot-set! D 'selected (button-index D (slot-ref D 'default-button))))
 
@@ -107,14 +117,20 @@ tui-dialog-open! is called."
   "Return a layout procedure, for #:layout, that centres a dialog of
 HEIGHT lines and WIDTH columns on the screen, shrinking it to fit a
 smaller screen."
+  (check-type "tui-dialog-centered" exact-positive-integer? height
+              "a positive exact integer")
+  (check-type "tui-dialog-centered" exact-positive-integer? width
+              "a positive exact integer")
   (lambda (lines cols)
     (let ([h (min height lines)]
           [w (min width cols)])
       (list (quotient (- lines h) 2) (quotient (- cols w) 2) h w))))
 
-(define-widget-property text tui-dialog-text tui-dialog-set-text!)
+(define-widget-property text tui-dialog-text tui-dialog-set-text!
+  check-text)
 (define-widget-property default-button
-  tui-dialog-default-button tui-dialog-set-default-button!)
+  tui-dialog-default-button tui-dialog-set-default-button!
+  check-default-button)
 
 (define (tui-dialog-buttons D)
   (slot-ref D 'buttons))
@@ -236,6 +252,7 @@ the button line and the blank line above it, or less the top line if
   "Show the dialog D above every other widget and make it modal: it
 takes the keyboard focus, and every key and mouse event, in the action
 map AMAP until it closes."
+  (check-type "tui-dialog-open!" action-map? amap "an action map")
   (unless (tui-dialog-open? D)
     (slot-set! D 'action-map amap)
     (slot-set! D 'saved-focus (action-map-get-focus amap))
@@ -252,6 +269,12 @@ map AMAP until it closes."
   "Close the dialog D as if the button INDEX was pressed, or without a
 button if INDEX is #f: hide it, give back the keyboard focus, and send
 (dialog-close INDEX LABEL D)."
+  ;; Checked before the dialog is hidden, so that it is not half closed.
+  (check-type "tui-dialog-close!" (lambda (i) (or (not i) (exact-integer? i)))
+              index "#f or an exact integer")
+  (check-range "tui-dialog-close!"
+               (lambda (i) (or (not i) (< -1 i (length (slot-ref D 'buttons)))))
+               index "#f or the index of a button")
   ;; In the future, pressing a button should make a click noise.
   (widget-hide! D)
   (let ([amap (slot-ref D 'action-map)]
