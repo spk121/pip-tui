@@ -55,4 +55,9 @@
   (test-error "to 255" #t (distance 0 0 0 0 0 256))
   (test-error "and not NaN" #t (distance +nan.0 0 0 0 0 0)))
 
+(test-equal "black is pip green level 0" 0 (pip-green-level-from-brightness 0))
+(test-equal "white is level 10" 10 (pip-green-level-from-brightness 1.0))
+(test-equal "a level's own brightness is that level" 5
+  (pip-green-level-from-brightness (pip-green-level-get-brightness 5)))
+
 (test-end "tui-colors")

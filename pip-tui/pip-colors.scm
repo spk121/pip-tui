@@ -2,6 +2,7 @@
   #:use-module (srfi srfi-1)
   #:use-module (ncurses curses)
   #:use-module (pip-tui pip-color-names)
+  #:use-module (pip-tui typecheck)
   #:export (
 	    *xterm-colors*
 	    pip-green-level->color-index
@@ -389,11 +390,12 @@ that most closely matches R G B."
 
 (define (pip-green-level-from-brightness B)
   "Converts a brightness level between 0.0 and 1.0 to a pip green
-level from 0 to 10"
-  (let loop ((i 0))
-    (if (>= B (pip-green-level-get-brightness i))
+level from 0 to 10: the brightest level no brighter than B, or 0."
+  (check-type "pip-green-level-from-brightness" real? B "a real number")
+  (let loop ((i 1))
+    (if (and (<= i 10) (>= B (pip-green-level-get-brightness i)))
 	(loop (1+ i))
-	i)))
+	(1- i))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; COLOR PAIR MANAGER

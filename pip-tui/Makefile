@@ -242,7 +242,7 @@ event.go: typecheck.go
 action.go: typecheck.go
 action-map.go: typecheck.go action.go event.go
 border.go:
-pip-colors.go: pip-color-names.go $(CORE_LIB)
+pip-colors.go: pip-color-names.go typecheck.go $(CORE_LIB)
 render-lib.go: border.go coords.go pip-color-names.go pip-colors.go string-lib.go typecheck.go
 tui-action.go: typecheck.go pip-color-names.go time.go action-map.go event.go
 tui-widget.go: coords.go action.go event.go render-lib.go pip-color-names.go
