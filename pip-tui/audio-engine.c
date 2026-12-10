@@ -658,6 +658,8 @@ typedef struct {
   char **argv;
 } ae_src;
 
+/* Copy S.  If there is no memory for all of it, copy none of it: a
+   source with nothing in it fails to play.  */
 static ae_src
 src_copy (const ae_source *s)
 {
@@ -674,7 +676,14 @@ src_copy (const ae_source *s)
         n++;
       c.argv = calloc ((size_t) n + 1, sizeof (char *));
       for (int i = 0; c.argv && i < n; i++)
-        c.argv[i] = strdup (s->argv[i]);
+        if (!(c.argv[i] = strdup (s->argv[i])))
+          {
+            /* Not a command cut short.  */
+            for (int j = 0; j < i; j++)
+              free (c.argv[j]);
+            free (c.argv);
+            c.argv = NULL;
+          }
     }
   else if (s && s->path)
     c.path = strdup (s->path);
