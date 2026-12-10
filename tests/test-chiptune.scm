@@ -3,8 +3,9 @@
 ;;; driven by hand.  They need the piptui-audio extension, and are
 ;;; skipped without it.
 ;;;
-;;; Each voice is scaled by 1/4.  A note of frequency 0 holds its first
-;;; level, which makes levels easy to check.
+;;; Each voice is scaled by 1/4.  A note of duty 1 holds its first level
+;;; for each period, which makes levels easy to check; its frequency is
+;;; at least 20 Hz.
 
 (use-modules (srfi srfi-1)
              (srfi srfi-64)
@@ -46,7 +47,7 @@ frames."
 
 (define (dc tune voice time length level)
   ;; A note that holds LEVEL for LENGTH seconds.
-  (tune-note! tune voice time #:freq 0 #:attack 0 #:decay 0 #:release 0
+  (tune-note! tune voice time #:freq 0 #:duty 1 #:attack 0 #:decay 0 #:release 0
               #:sustain length #:level level #:sustain-level level))
 
 (define ct-now 0)
@@ -140,17 +141,18 @@ the clock, and return the levels heard, each once, leaving out fades."
       (test-equal "when it moves on, the music goes on" 0.25 (ct-left bv 100))
       (test-equal "with the notes added since" 0.375 (ct-left bv 4900))))
 
-;; A frequency that starts at 0, with the level, rises.
+  ;; A frequency that starts at 0 plays at 20 Hz, so that it rises to
+  ;; the next within 0.05 s.
   (let ((t (make-tune)))
     (tune-note! t 0 0 #:freqs '(0 1000 1000 1000) #:attack 0.01 #:decay 0
-                #:sustain 0.02 #:release 0 #:sustain-level 1)
+                #:sustain 0.1 #:release 0 #:sustain-level 1)
     (tune-end! t)
     (sample-render! 'rising t)
-    (let ((bv (ct-effect 'rising 1440)))
+    (let ((bv (ct-effect 'rising 4320)))
       ;; 0.01 s of 1 kHz at full level is 20 changes between +-0.25.
       (test-assert "a frequency that starts at 0 rises to the next"
-        (let loop ((i 961) (changes 0))
-          (if (< i 1440)
+        (let loop ((i 3361) (changes 0))
+          (if (< i 3840)
               (loop (1+ i)
                     (if (and (ct-near? 0.25 (abs (ct-left bv i)))
                              (not (= (ct-left bv i) (ct-left bv (1- i)))))
@@ -182,10 +184,10 @@ the clock, and return the levels heard, each once, leaving out fades."
 (chiptune-song
   (title \"March\")
   (length 0.3)
-  (note 0 0 #:freq 0 #:attack 0 #:decay 0 #:release 0 #:sustain 0.1
+  (note 0 0 #:freq 0 #:duty 1 #:attack 0 #:decay 0 #:release 0 #:sustain 0.1
         #:level 1 #:sustain-level 1)
   (repeat 3 0.05
-    (note 1 0.1 #:freq 0 #:attack 0 #:decay 0 #:release 0 #:sustain 0.02
+    (note 1 0.1 #:freq 0 #:duty 1 #:attack 0 #:decay 0 #:release 0 #:sustain 0.02
           #:level 0.5 #:sustain-level 0.5)))
 "))
          (t (load-chiptune-song path)))
@@ -210,9 +212,9 @@ the clock, and return the levels heard, each once, leaving out fades."
 
   ;; A live station of chiptune songs, tuned in 1000 times round, 0.02
   ;; s into its second song: the rest of it, then round to the first.
-  (let* ((a (ct-file "a.chip" "(chiptune-song (note 0 0 #:freq 0 #:attack 0 #:decay 0
+  (let* ((a (ct-file "a.chip" "(chiptune-song (note 0 0 #:freq 0 #:duty 1 #:attack 0 #:decay 0
          #:release 0 #:sustain 0.1 #:level 1 #:sustain-level 1))"))
-         (b (ct-file "b.chip" "(chiptune-song (note 0 0 #:freq 0 #:attack 0 #:decay 0
+         (b (ct-file "b.chip" "(chiptune-song (note 0 0 #:freq 0 #:duty 1 #:attack 0 #:decay 0
          #:release 0 #:sustain 0.05 #:level 0.5 #:sustain-level 0.5))"))
          (st (make-station "Chip" (list a b) #:mode 'live #:clock ct-clock)))
     (test-equal "a station of chiptune songs" 3/20 (station-length st))

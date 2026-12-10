@@ -162,10 +162,9 @@ voice_start (ae_tune_voice *v, const ae_note *n)
     v->rng = 1;
 }
 
-/* A period longer than this, in seconds, is not waited for to follow
-   the envelope, which is followed every AE_TUNE_EVAL seconds instead.  */
-#define AE_TUNE_LONG_PERIOD (1.0 / 20)
-#define AE_TUNE_EVAL 0.001
+/* The lowest frequency a voice plays, in Hz.  A voice follows its
+   envelope once a period, so this is the longest it waits.  */
+#define AE_TUNE_MIN_FREQ 20.0
 
 /* The level and frequency of note N at T seconds into it.  */
 static void
@@ -216,7 +215,7 @@ voice_next (ae_tune_voice *v)
   t = (double) v->k / AE_RATE;
   v->k++;
   /* The level and frequency change only at the start of a period, so
-     that the wave has no steps within one...  */
+     that the wave has no steps within one.  */
   if (v->first || t - v->t_start >= v->period)
     {
       double amp, freq;
@@ -224,11 +223,12 @@ voice_next (ae_tune_voice *v)
         v->first = 0;
       else
         v->t_start += v->period * floor ((t - v->t_start) / v->period);
-      v->t_eval = t;
       envelope (n, t, &amp, &freq);
       if (freq > AE_RATE / 2)
         freq = AE_RATE / 2;
-      v->period = freq > 0 ? 1.0 / freq : INFINITY;
+      else if (freq < AE_TUNE_MIN_FREQ)
+        freq = AE_TUNE_MIN_FREQ;
+      v->period = 1.0 / freq;
       if (n->noise)
         {
           v->level_a = (float) ((next_random (v) & 0x10000) ? amp : -amp);
@@ -239,23 +239,6 @@ voice_next (ae_tune_voice *v)
           v->level_a = (float) amp;
           v->level_b = (float) -amp;
         }
-    }
-  /* ...except a period too long to wait for, as at a frequency of 0,
-     whose next might never come: then they follow the envelope every
-     AE_TUNE_EVAL seconds, in the same phase of the wave.  */
-  else if (v->period > AE_TUNE_LONG_PERIOD && t - v->t_eval >= AE_TUNE_EVAL)
-    {
-      double amp, freq, phase = 0;
-      if (isfinite (v->period))
-        phase = (t - v->t_start) / v->period;
-      v->t_eval = t;
-      envelope (n, t, &amp, &freq);
-      if (freq > AE_RATE / 2)
-        freq = AE_RATE / 2;
-      v->period = freq > 0 ? 1.0 / freq : INFINITY;
-      v->t_start = isfinite (v->period) ? t - phase * v->period : t;
-      v->level_a = (float) copysign (amp, v->level_a);
-      v->level_b = (float) copysign (amp, v->level_b);
     }
   dt = t - v->t_start;
   high = v->period * n->duty;

@@ -69,7 +69,6 @@ typedef struct {
   int active;
   int64_t k;                    /* frames since the note started */
   double t_start, period;
-  double t_eval;                /* when the envelope was last followed */
   float level_a, level_b;
   int first;
   uint32_t rng;
