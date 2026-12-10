@@ -113,12 +113,15 @@ pip-tui NEWS                                              -*- outline -*-
   buttonclick-attach! put a blip and a click on them.
   tui-typewriter-advance! takes #:silent, to type without running the
   hooks, and a terminal whose #:draw-start-time is past catches up
-  silently.  pip-boy-demo's buttons sound, and the terminal and
+  silently.  wrist-computer-demo's buttons sound, and the terminal and
   typewriter demos grind as they start.
+- The demo of a whole app is renamed wrist-computer-demo, and the
+  demos and comments call the computer of the games a wrist computer
+  rather than by its trademark.
 - *xterm-colors* in (pip-tui pip-colors) gives colours 0 to 15 xterm's
   default values, such as #cd0000 for red and #e5e5e5 for white, as
   (pip-tui image) does, in place of #800000 and #c0c0c0.
-- pip-boy-demo makes sound: its tabs clunk, and its RADIO page plays
+- wrist-computer-demo makes sound: its tabs clunk, and its RADIO page plays
   three chiptune stations, with static as it is tuned, at the volume
   its buttons set.
 
@@ -142,8 +145,8 @@ pip-tui NEWS                                              -*- outline -*-
 * Version 0.1.1 (not an official release)
 
 - The widgets now need guile-ncurses 3.2 or later.
-- New demos: examples/pip-boy-demo.scm, a Pip-Boy-style app that uses
-  every widget, and examples/tui-text-entry-demo.scm.
+- New demos: examples/wrist-computer-demo.scm, a wrist-computer app
+  that uses every widget, and examples/tui-text-entry-demo.scm.
 - New widget: tui-list-menu, a scrolling list of one-line entries.
   Entries can be disabled, added, removed, enabled and disabled; the
   list scrolls up and down and, for wide entries, sideways.  It works

@@ -131,9 +131,9 @@ before Phase 1.
 8. [x] Form (`tui-form.scm`): built from a simple Scheme description
        of the fields on the ncurses form library, returning the values
        as an alist.
-9. [x] Demo shell (`examples/pip-boy-demo.scm`): one Pip-Boy-style
-       app using Notebook, Menu Bar, lists, Label and Progress Bar,
-       and the Dialog, Text Entry and Form as well.
+9. [x] Demo shell (`examples/wrist-computer-demo.scm`): one
+       wrist-computer app using Notebook, Menu Bar, lists, Label and
+       Progress Bar, and the Dialog, Text Entry and Form as well.
 
 ### Status of Phase 2
 
@@ -151,7 +151,7 @@ Phase 2 is complete; it ends at version 0.1.1.
   the keyboard focus of each page with `tui-notebook-attach!`.
 - Each widget has screen tests (`tests/screen.scm` runs ncurses on a
   screen made with `newterm`); `make check` runs 19 test files.  Each
-  has a demo in `examples/`, and `pip-boy-demo.scm` uses them all.
+  has a demo in `examples/`, and `wrist-computer-demo.scm` uses them all.
 - The work turned up bugs in guile-ncurses, fixed in 3.2, which
   pip-tui now needs: `ungetch` turned key codes into characters,
   `set-field-type!` refused `TYPE_INTEGER`, and a field freed after
@@ -655,8 +655,8 @@ The demos need a UTF-8 locale (e.g. `LC_ALL=C.UTF-8`).
 
 ## Decided: guile-ncurses, not SDL
 
-An SDL backend was considered, because the Pip-Boy of the games is
-really a raster display with scanlines, glow and pixel images rather
+An SDL backend was considered, because the wrist computer of the games
+is really a raster display with scanlines, glow and pixel images rather
 than a text terminal. It was rejected at the start of Phase 1: running
 in an ordinary terminal (and over SSH) is the point of the project, and
 a terminal gets close enough with box-drawing characters, quadrant or

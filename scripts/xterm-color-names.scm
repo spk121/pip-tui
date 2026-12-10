@@ -1063,7 +1063,7 @@
 
 
 ;; These are *not* from rgb.txt, but are instead,
-;; color names I've added for the PipBoy application.
+;; color names I've added for the wrist-computer application.
 ;; 00 5f=95 87=135 af=175  d7=215 ff=255
 
 (define *pip-color-names*

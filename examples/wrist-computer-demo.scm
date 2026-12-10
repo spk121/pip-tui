@@ -1,4 +1,4 @@
-;; A Pip-Boy-style app built from the pip-tui widgets: five pages
+;; A wrist-computer app built from the pip-tui widgets: five pages
 ;; chosen with the tabs at the top, a status line of progress bars and
 ;; a menubar at the bottom.
 ;;
@@ -393,7 +393,7 @@
 
 (action-map-add-action!
  amap
- (action-new "pip-boy" #t #f
+ (action-new "wrist-computer" #t #f
              (lambda (target event state)
                (cond
                 [(idle-event? event)

@@ -72,13 +72,13 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 
 | Example | Shows |
 | ------- | ----- |
-| `pip-boy-demo.scm` | A Pip-Boy-style app: notebook pages of menus, labels, progress bars, buttons, dialogs, a text entry and a text area, a status line, a menubar, and a form for the resident's name; with a sound server, tabs clunk, buttons blip and click, and the radio plays chiptune stations with static between them |
+| `wrist-computer-demo.scm` | A wrist-computer app: notebook pages of menus, labels, progress bars, buttons, dialogs, a text entry and a text area, a status line, a menubar, and a form for the resident's name; with a sound server, tabs clunk, buttons blip and click, and the radio plays chiptune stations with static between them |
 | `tui-focus-demo.scm` | Two terminals and a menubar: Tab / Shift-Tab focus, resizing |
 | `tui-label-demo.scm` | Labels and a progress bar |
 | `tui-progress-bar-demo.scm` | Animated progress bars |
 | `tui-list-menu-demo.scm` | Two list menus, one alphabetical, with disabled entries, scrolling, focus and mouse; add, remove, disable and enable entries |
 | `tui-info-menu-demo.scm` | A description menu and an info menu, with word-wrapped entries of different heights |
-| `tui-notebook-demo.scm` | A Pip-Boy-style notebook: pages of widgets chosen with tabs at the bottom or top, boxed or not; hover, per-page focus |
+| `tui-notebook-demo.scm` | A wrist-computer notebook: pages of widgets chosen with tabs at the bottom or top, boxed or not; hover, per-page focus |
 | `gpsd-demo.scm` | Prints gpsd's latest fix, without a TUI; give a host and port to ask a gpsd elsewhere |
 | `sqlite-menu-demo.scm` | A description menu that shows a database table and follows changes to it, including another program's (needs guile-sqlite3) |
 | `tui-text-entry-demo.scm` | A one-line entry, a text area with Send and Cancel, and a form opened with a button; keys and mouse presses click when there is a sound server |
@@ -94,7 +94,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 
 The progress bar, label-resize and gpsd demos end by themselves. The menubar,
 terminal and audio demos end when you choose something, the text
-entry demo with its Quit button, and the Pip-Boy, focus, list menu,
+entry demo with its Quit button, and the wrist-computer, focus, list menu,
 info menu, notebook, dialog and database demos on `q`. The others end on a
 keypress (the colour table on the second).
 
