@@ -239,13 +239,17 @@ g_sample_frames (SCM obj)
 static SCM
 g_reset (void)
 {
+  ae_engine *fresh;
   refuse_if_open ("%audio-reset!");
+  /* Make the new engine first, so that the old is kept if it fails:
+     every call takes ENGINE to be one.  */
+  fresh = ae_engine_new ();
+  if (!fresh)
+    scm_misc_error ("%audio-reset!", "out of memory", SCM_EOL);
   LOCK ();
   ae_engine_free (engine);
-  engine = ae_engine_new ();
+  engine = fresh;
   UNLOCK ();
-  if (!engine)
-    scm_misc_error ("%audio-reset!", "out of memory", SCM_EOL);
   return SCM_UNSPECIFIED;
 }
 
