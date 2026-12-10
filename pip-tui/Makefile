@@ -249,7 +249,7 @@ tui-widget.go: coords.go action.go event.go render-lib.go pip-color-names.go bor
 tui-label.go: render-lib.go tui-widget.go typecheck.go
 tui-typewriter.go: coords.go event.go pip-colors.go string-lib.go tui-action.go tui-widget.go typecheck.go
 tui-progress-bar.go: string-lib.go pip-color-names.go coords.go render-lib.go tui-widget.go typecheck.go
-tui-terminal.go: data-lib.go time.go hotspot.go coords.go event.go pip-color-names.go render-lib.go tui-widget.go tui-typewriter.go
+tui-terminal.go: data-lib.go time.go hotspot.go coords.go event.go pip-color-names.go render-lib.go tui-widget.go tui-typewriter.go typecheck.go
 tui-menubar.go: data-lib.go event.go tui-action.go tui-widget.go tui-label.go typecheck.go
 tui-list-menu.go: data-lib.go string-lib.go coords.go event.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go typecheck.go
 tui-button.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go typecheck.go
