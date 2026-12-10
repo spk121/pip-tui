@@ -9,10 +9,12 @@
 ;;   LOG     an alphabetical list menu of log entries, each shown in a
 ;;           label when the cursor is on it
 ;;   RADIO   a list menu of stations, a signal meter that moves while a
-;;           station plays, and buttons to change the volume
+;;           station plays, and buttons to change the volume.  The
+;;           stations play chiptunes, with static as the radio is
+;;           tuned, if there is a sound server
 ;;   NOTES   a one-line entry for a title and a text area for the note
 ;;
-;; Click a tab, or press 1 to 5, to change the page; Tab and Shift-Tab
+;; Click a tab, or press 1 to 5, to change the page, which clunks; Tab and Shift-Tab
 ;; move the keyboard focus between the widgets of the page.
 ;;
 ;;   n  fill in the dweller's name and number in a form
@@ -37,7 +39,9 @@
              (pip-tui tui-entry)
              (pip-tui tui-text-area)
              (pip-tui tui-form)
-             (pip-tui tui-notebook))
+             (pip-tui tui-notebook)
+             (pip-tui audio)
+             (pip-tui radio))
 
 (setlocale LC_ALL "")
 (define mainwin (initscr))
@@ -51,6 +55,12 @@
 ;; so that tabs and buttons light up on hover.
 (display "\x1b[?1003h")
 (force-output)
+
+;; Sound, if there is a sound server: a clunk on each change of page,
+;; and static whenever the radio is tuned.
+(audio-open)
+(tabclick-attach!)
+(radio-set-static! #t)
 
 ;;; The state of the dweller.
 
@@ -171,6 +181,44 @@
                                       (or (assoc-ref log-texts label) ""))))
 
 ;;; RADIO
+
+;; Each station plays one short chiptune, round and round.  A note is
+;; (PITCH BEATS), with PITCH #f for a rest.
+(define* (melody notes #:key (beat 0.25) (voice 0) (wave 'square) (duty 0.5)
+                 (level 0.6))
+  (let ([t (make-tune)])
+    (let loop ([notes notes] [at 0])
+      (if (null? notes)
+          (begin (tune-end! t at) t)
+          (let ([pitch (car (car notes))]
+                [len (* beat (cadr (car notes)))])
+            (when pitch
+              (tune-note! t voice at #:pitch pitch #:wave wave #:duty duty
+                          #:level level #:attack 0.01 #:decay 0.05
+                          #:sustain (max 0 (- len 0.12)) #:release 0.05))
+            (loop (cdr notes) (+ at len)))))))
+
+(define radio-stations
+  `(("Vault 54 Announcements"
+     . ,(make-station "Vault 54 Announcements"
+                      (list (melody '((c5 1) (e5 1) (g5 1) (c6 3) (#f 10))
+                                    #:wave 'sine))
+                      #:mode 'live))
+    ("Classical Hour"
+     . ,(make-station "Classical Hour"
+                      (list (melody '((c4 1) (e4 1) (g4 1) (c5 1) (g4 1) (e4 1)
+                                      (f4 1) (a4 1) (c5 1) (f5 1) (c5 1) (a4 1)
+                                      (g4 1) (b4 1) (d5 1) (g5 1) (d5 1) (b4 1)
+                                      (c5 3) (#f 3))
+                                    #:wave 'sine #:beat 0.2))))
+    ("Emergency Band"
+     ;; S O S in Morse, at 1 kHz.
+     . ,(make-station "Emergency Band"
+                      (list (melody '((b5 1) (#f 1) (b5 1) (#f 1) (b5 1) (#f 3)
+                                      (b5 3) (#f 1) (b5 3) (#f 1) (b5 3) (#f 3)
+                                      (b5 1) (#f 1) (b5 1) (#f 1) (b5 1) (#f 7))
+                                    #:beat 0.1 #:duty 0.25 #:level 0.4))
+                      #:mode 'live))))
 
 (define stations
   (apply tui-list-menu-new 0 0 1 1
@@ -335,7 +383,9 @@
 
 (define (change-volume! delta)
   (tui-progress-bar-set-fraction!
-   volume (max 0 (min 1 (+ (tui-progress-bar-fraction volume) delta)))))
+   volume (max 0 (min 1 (+ (tui-progress-bar-fraction volume) delta))))
+  ;; The meter's middle is the music at its own level.
+  (music-volume! (* 2 (tui-progress-bar-fraction volume))))
 
 (action-map-add-action!
  amap
@@ -363,6 +413,8 @@
                           (tui-dialog-open! use-dialog amap)]
                          [(eq? menu stations)
                           (set! playing? #t)
+                          (let ([station (assoc-ref radio-stations label)])
+                            (when station (radio-tune! station)))
                           (tui-label-set-text! now-playing
                                                (string-append "Playing: " label))]))]
                      [(list-menu-change)
@@ -394,8 +446,12 @@
              #f)
  #f)
 
+(action-map-add-action! amap (audio-idle-handler) #f)
 (show-log-entry! (tui-list-menu-current-label log-menu))
 (main-loop amap)
+(radio-off!)
+(tabclick-detach!)
+(audio-close)
 (display "\x1b[?1003l")
 (force-output)
 (endwin)

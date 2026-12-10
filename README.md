@@ -74,7 +74,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 
 | Example | Shows |
 | ------- | ----- |
-| `pip-boy-demo.scm` | A Pip-Boy-style app: notebook pages of menus, labels, progress bars, buttons, dialogs, a text entry and a text area, a status line, a menubar, and a form for the dweller's name |
+| `pip-boy-demo.scm` | A Pip-Boy-style app: notebook pages of menus, labels, progress bars, buttons, dialogs, a text entry and a text area, a status line, a menubar, and a form for the dweller's name; with a sound server, tabs clunk and the radio plays chiptune stations with static between them |
 | `tui-focus-demo.scm` | Two terminals and a menubar: Tab / Shift-Tab focus, resizing |
 | `tui-label-demo.scm` | Labels and a progress bar |
 | `tui-progress-bar-demo.scm` | Animated progress bars |

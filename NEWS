@@ -49,6 +49,9 @@ pip-tui NEWS                                              -*- outline -*-
   length, and radio-tune! takes #:static for one tuning.  The station
   follows the static with no gap, and a live station is joined where
   it will be when the static ends.
+- pip-boy-demo makes sound: its tabs clunk, and its RADIO page plays
+  three chiptune stations, with static as it is tuned, at the volume
+  its buttons set.
 
 * Version 0.1.2 (end of Phase 3; not an official release)
 
