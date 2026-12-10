@@ -51,6 +51,7 @@
   #:use-module (pip-tui tui-widget)
   #:use-module (pip-tui tui-button)
   #:use-module (pip-tui tui-entry)
+  #:use-module (pip-tui typecheck)
   #:export (<tui-text-area>
             tui-text-area?
             tui-text-area-new
@@ -114,6 +115,7 @@ values, such as #:text \"Dear diary,\" #:buttons '(\"Save\" \"Cancel\")
 (define (tui-text-area-set-text! A text)
   "Set the text of the text area A to TEXT, with the cursor at its
 start.  This does not send text-area-change."
+  (check-type "tui-text-area-set-text!" string? text "a string")
   (slot-set! A 'lines (string-split text #\newline))
   (slot-set! A 'row 0)
   (slot-set! A 'col 0)
@@ -129,6 +131,8 @@ of the character it is on."
 (define (tui-text-area-set-cursor! A row col)
   "Move the cursor of the text area A to line ROW, character COL, or
 the nearest place in the text."
+  (check-type "tui-text-area-set-cursor!" exact-integer? row "an exact integer")
+  (check-type "tui-text-area-set-cursor!" exact-integer? col "an exact integer")
   (let* ([row (max 0 (min row (1- (length (lines A)))))]
          [col (max 0 (min col (string-length (list-ref (lines A) row))))])
     (slot-set! A 'row row)
