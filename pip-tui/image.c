@@ -97,6 +97,11 @@ image_load_png (SCM filename)
   memset (&image, 0, sizeof image);
   image.version = PNG_IMAGE_VERSION;
 
+  SCM_ASSERT_TYPE (scm_is_string (filename), filename, SCM_ARG1, "load-png", "string");
+  for (size_t i = 0; i < scm_c_string_length (filename); i++)
+    if (SCM_CHAR (scm_c_string_ref (filename, i)) == 0)
+      scm_misc_error ("load-png", "the file name has a NUL in it: ~S",
+                      scm_list_1 (filename));
   char *name = scm_to_locale_string (filename);
   int ok = png_image_begin_read_from_file (&image, name);
   free (name);
@@ -157,6 +162,8 @@ coverage (int i, int m, int n, int *first, double *w)
 static SCM
 image_resize (SCM pixels, SCM sw, SCM sh, SCM snew_w, SCM snew_h)
 {
+  SCM_ASSERT_TYPE (scm_is_bytevector (pixels), pixels, SCM_ARG1, "image-resize",
+                   "bytevector");
   int w = scm_to_int (sw), h = scm_to_int (sh);
   int nw = scm_to_int (snew_w), nh = scm_to_int (snew_h);
   if (w < 1 || h < 1 || nw < 1 || nh < 1)
@@ -248,6 +255,10 @@ pattern_codepoint (int p)
 static SCM
 image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
 {
+  SCM_ASSERT_TYPE (scm_is_bytevector (pixels), pixels, SCM_ARG1, "image->sextants",
+                   "bytevector");
+  SCM_ASSERT_TYPE (scm_is_bytevector (palette), palette, SCM_ARG4, "image->sextants",
+                   "bytevector");
   int w = scm_to_int (sw), h = scm_to_int (sh);
   if (w < 1 || h < 1)
     scm_out_of_range ("image->sextants", scm_list_2 (sw, sh));
@@ -396,6 +407,10 @@ static SCM
 image_color_distance2 (SCM a, SCM b)
 {
   uint8_t ra[3], rb[3];
+  if (scm_ilength (a) != 3)
+    scm_wrong_type_arg_msg ("color-distance2", 1, a, "a list of three bytes");
+  if (scm_ilength (b) != 3)
+    scm_wrong_type_arg_msg ("color-distance2", 2, b, "a list of three bytes");
   for (int c = 0; c < 3; c++)
     {
       ra[c] = scm_to_uint8 (scm_list_ref (a, scm_from_int (c)));

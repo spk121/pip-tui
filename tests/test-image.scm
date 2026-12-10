@@ -272,7 +272,22 @@ the nearer of the two."
         (rendering-cell->source small 39 14))))
   (let ((r (image->rendering (solid 6 6 '(0 0 0)))))
     (test-equal "unshrunk, a rendering is its own source" '(5 . 4)
-      (rendering-cell->source r 2 1))))
+      (rendering-cell->source r 2 1)))
+
+  ;; The extension's procedures check their arguments.
+  (let ((resize (@@ (pip-tui image) %image-resize))
+        (sextants (@@ (pip-tui image) %image->sextants))
+        (load (@@ (pip-tui image) %load-png))
+        (bv (make-bytevector 12 0)))
+    (test-error "%image-resize takes a bytevector" #t (resize "pixels" 2 2 1 1))
+    (test-error "and enough of it" #t (resize bv 3 3 1 1))
+    (test-error "%image->sextants takes a bytevector" #t (sextants 'x 2 2 bv))
+    (test-error "and a palette that is one" #t (sextants bv 2 2 #(0 0 0)))
+    (test-error "%load-png takes a string" #t (load 42))
+    (test-error "with no NUL" #t (load "x.png\x00y"))
+    (test-error "a colour is a list of three bytes" #t (distance2 '(1 2 3 4) '(1 2 3)))
+    (test-assert "%image->sextants of a 1 x 1 image is one cell"
+      (equal? '(1 1) (list-head (sextants (make-bytevector 3 0) 1 1 (make-bytevector 3 0)) 2)))))
 
 (if (image-available?)
     (run-tests)
