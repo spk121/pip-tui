@@ -46,4 +46,13 @@
                   (list i (cadr e) theirs))))
          *xterm-colors*))))
 
+;; %color-distance checks its arguments.
+(let ((distance (@@ (pip-tui pip-colors) %color-distance)))
+  (test-assert "%color-distance of a colour to itself is 0"
+    (< (distance 10 20 30 10 20 30) 1e-9))
+  (test-error "a component is a number" #t (distance 'r 0 0 0 0 0))
+  (test-error "from 0" #t (distance 0 0 0 0 -1 0))
+  (test-error "to 255" #t (distance 0 0 0 0 0 256))
+  (test-error "and not NaN" #t (distance +nan.0 0 0 0 0 0)))
+
 (test-end "tui-colors")

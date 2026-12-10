@@ -25,14 +25,26 @@ static inline double transform2 (double a)
 #define REFZ 108.883
 #define REFX 95.047
 
+/* X, a component of a colour: a real number from 0 to 255.  */
+static double
+component (SCM x, int pos)
+{
+  double d;
+  SCM_ASSERT_TYPE (scm_is_real (x), x, pos, "%color-distance", "real");
+  d = scm_to_double (x);
+  if (!(d >= 0.0 && d <= 255.0))
+    scm_out_of_range_pos ("%color-distance", x, scm_from_int (pos));
+  return d;
+}
+
 SCM pip_color_distance (SCM cR, SCM cG, SCM cB, SCM cR2, SCM cG2, SCM cB2)
 {
-  double R = scm_to_double (cR);
-  double G = scm_to_double (cG);
-  double B = scm_to_double (cB);
-  double R2 = scm_to_double (cR2);
-  double G2 = scm_to_double (cG2);
-  double B2 = scm_to_double (cB2);
+  double R = component (cR, 1);
+  double G = component (cG, 2);
+  double B = component (cB, 3);
+  double R2 = component (cR2, 4);
+  double G2 = component (cG2, 5);
+  double B2 = component (cB2, 6);
 
   R /= 255.0;
   G /= 255.0;
