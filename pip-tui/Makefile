@@ -236,7 +236,7 @@ unistring.go: typecheck.go
 fribidi.go: $(CORE_LIB)
 string-lib.go: typecheck.go unistring.go fribidi.go
 hotspot.go: string-lib.go
-coords.go:
+coords.go: typecheck.go
 event.go: typecheck.go
 action.go: typecheck.go
 action-map.go: typecheck.go action.go event.go
