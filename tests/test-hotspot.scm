@@ -21,4 +21,11 @@
   (test-assert "wrapped: second line" (in-hotspot? h 2 2))
   (test-assert "wrapped: past end" (not (in-hotspot? h 2 7))))
 
+(test-error "hotspots come from a list of strings" #t
+  (hotspots-from-string-list '("a" 1)))
+(test-error "in-hotspot? takes a hotspot" #t (in-hotspot? 'h 0 0))
+(test-error "and a place of integers" #t (in-hotspot? (car spots) 0 'x))
+(test-error "a hotspot's places are not negative" #t (hotspot-new -1 0 0 0 0 0 '("x")))
+(test-error "nor end before they start" #t (hotspot-new 2 0 0 1 0 0 '("x")))
+
 (test-end "hotspot")
