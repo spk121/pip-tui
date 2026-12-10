@@ -48,6 +48,11 @@ not before the start."
             (list start-y start-x start-i end-y end-x end-i))
   (check-range "hotspot-new" (lambda (y) (>= y start-y)) end-y
                "a line at or after the start")
+  (when (= start-y end-y)
+    (check-range "hotspot-new" (lambda (x) (>= x start-x)) end-x
+                 "a cell at or after the start")
+    (check-range "hotspot-new" (lambda (i) (>= i start-i)) end-i
+                 "a codepoint at or after the start"))
   (check-type "hotspot-new" (lambda (t) (and (list? t) (every string? t))) text
               "a list of strings")
   (%hotspot-new start-y start-x start-i end-y end-x end-i text))

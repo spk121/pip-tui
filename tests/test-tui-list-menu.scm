@@ -279,6 +279,15 @@
     (test-equal "Tab moves the focus" m2 (action-map-get-focus amap))
     (test-equal "unfocused highlight colour"
       (list bg COLOR_INDEX_PIPGREEN4) (screen-colors 1 0))
+    (tui-list-menu-set-unfocused-highlight-color! m1 #f)
+    (test-equal "unfocused highlight colour can be reset" #f
+      (tui-list-menu-unfocused-highlight-color m1))
+    (test-equal "reset unfocused highlight uses text colour"
+      (list bg fg) (screen-colors 1 0))
+    (test-error "invalid unfocused highlight colour is refused" #t
+      (tui-list-menu-set-unfocused-highlight-color! m1 256))
+    (test-equal "invalid unfocused highlight colour is not kept" #f
+      (tui-list-menu-unfocused-highlight-color m1))
     (press amap KEY_DOWN)
     (test-equal "keys now go to the other menu" '(1 1)
       (list (tui-list-menu-current m1) (tui-list-menu-current m2)))))
