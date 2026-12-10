@@ -47,6 +47,7 @@
   #:use-module (pip-tui event)
   #:use-module (pip-tui action)
   #:use-module (pip-tui tui-list-menu)
+  #:use-module (pip-tui typecheck)
   #:export (sqlite-value->string
             sqlite-query-rows
             sqlite-data-version
@@ -67,11 +68,19 @@
     (format #f "X'~:@(~{~2,'0x~}~)'" (bytevector->u8-list v)))
    (else (format #f "~a" v))))
 
+(define (check-query who db sql)
+  (check-type who sqlite-db? db "a database")
+  (check-type who string? sql "a string"))
+
+(define (check-menu who M)
+  (check-type who tui-list-menu? M "a list menu"))
+
 (define (sqlite-query-rows db sql . args)
   "Run the query SQL on the database DB, with ARGS for its parameters,
 and return its rows: for one column, a list of strings, and for two, a
 list of pairs of strings, a key and a value.  Any other number of
 columns is an error."
+  (check-query "sqlite-query-rows" db sql)
   (let ((stmt (sqlite-prepare db sql #:cache? #t)))
     (dynamic-wind
       (const #t)
@@ -105,6 +114,7 @@ columns is an error."
   "Replace the entries of the menu M with the rows of the query SQL on
 the database DB, with ARGS for its parameters, and put the cursor on
 the first.  Return the number of entries."
+  (check-menu "tui-list-menu-populate!" M)
   (let ((rows (apply sqlite-query-rows db sql args)))
     (tui-list-menu-set-entries! M (rows->entries M rows))
     (length rows)))
@@ -115,6 +125,7 @@ parameters, and update the entries of the menu M with its rows, as for
 tui-list-menu-update-entries!: the cursor stays on the row it was on,
 and the menu stays scrolled where it was.  Return the number of
 entries."
+  (check-menu "tui-list-menu-sync!" M)
   (let ((rows (apply sqlite-query-rows db sql args)))
     (tui-list-menu-update-entries! M (rows->entries M rows))
     (length rows)))
@@ -122,6 +133,7 @@ entries."
 (define (sqlite-data-version db)
   "Return a value that changes whenever the database DB changes, either
 through this connection or through another one."
+  (check-type "sqlite-data-version" sqlite-db? db "a database")
   (list (vector-ref (sqlite-step-and-reset
                      (sqlite-prepare db "pragma data_version" #:cache? #t))
                     0)
@@ -141,6 +153,8 @@ through this connection or through another one."
 parameters, to the menu M, and fill the menu with its rows.
 tui-list-menu-refresh! and tui-list-menu-refresh-action keep it up to
 date.  Return the number of entries."
+  (check-menu "tui-list-menu-attach-query!" M)
+  (check-query "tui-list-menu-attach-query!" db sql)
   (let ((version (sqlite-data-version db)))
     (set! (menu-query M) (list db sql args (baseline db version)))
     (apply tui-list-menu-populate! M db sql args)))
@@ -180,6 +194,9 @@ outside a transaction, since a ROLLBACK cannot be noticed."
 tui-list-menu-refresh! does, at most once every INTERVAL seconds.
 Add it to the action map with the menu as its target; one action may
 serve several menus."
+  (check-type "tui-list-menu-refresh-action" real? interval "a real number")
+  (check-range "tui-list-menu-refresh-action" non-negative-real? interval
+               "0 or more")
   ;; The time of each menu's last check.
   (let ((last (make-weak-key-hash-table)))
     (action-new "tui-list-menu-refresh" #t '()
