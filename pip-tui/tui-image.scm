@@ -68,6 +68,7 @@
   #:use-module (pip-tui image)
   #:use-module (pip-tui tui-action)
   #:use-module (pip-tui tui-widget)
+  #:use-module (pip-tui typecheck)
   #:export (draw-rendering
 
             <tui-image>
@@ -143,11 +144,27 @@ top-left.  Where there is no cell of R, it draws spaces in BG-COLOR."
 (define (tui-image? x)
   (is-a? x <tui-image>))
 
+(define (check-rendering who r)
+  (check-type who (lambda (r) (or (not r) (rendering? r))) r "a rendering or #f"))
+
+(define (check-renderings who rs)
+  (check-type who (lambda (rs) (and (list? rs)
+                                    (every (lambda (e) (and (pair? e) (symbol? (car e))
+                                                            (rendering? (cdr e))))
+                                           rs)))
+              rs "an alist of size names and renderings"))
+
+(define (check-anchor who anchor)
+  (check-type who (lambda (a) (or (not a) (and (pair? a) (exact-integer? (car a))
+                                               (exact-integer? (cdr a)))))
+              anchor "#f or a pair of exact integers (LINE . COLUMN)"))
+
 (define (tui-image-new y x rendering . properties)
   "Create a widget that draws RENDERING with its top-left corner at line
 Y, column X.  It is just big enough for the rendering, its border and
 its padding, unless PROPERTIES give #:height or #:width.  PROPERTIES are
 keywords and values, such as #:border-type 'border-light."
+  (check-type "tui-image-new" rendering? rendering "a rendering")
   (let* ((b (* 2 (if (memq (get-keyword #:border-type properties 'border-none)
                            '(border-none))
                      0 1)))
@@ -160,7 +177,8 @@ keywords and values, such as #:border-type 'border-light."
            #:width (get-keyword #:width properties w)
            #:rendering rendering properties)))
 
-(define-widget-property rendering tui-image-rendering tui-image-set-rendering!)
+(define-widget-property rendering tui-image-rendering tui-image-set-rendering!
+  check-rendering)
 
 (define (centring space size alignment)
   ;; Where something of SIZE starts in SPACE, aligned.
@@ -208,6 +226,7 @@ top-left corner at line Y, column X, showing RENDERINGS, an alist of
 size names and renderings as image-renderings returns.  It shows the
 largest size that fits, or the smallest, unless PROPERTIES give #:size.
 PROPERTIES are keywords and values, such as #:border-color."
+  (check-renderings "tui-image-viewer-new" renderings)
   (apply make <tui-image-viewer> #:y y #:x x #:height height #:width width
          #:renderings renderings properties))
 
@@ -273,6 +292,7 @@ the image, or centring an image smaller than the view."
 
 (define (tui-image-viewer-set-renderings! v renderings)
   "Show RENDERINGS instead, at the largest size that fits."
+  (check-renderings "tui-image-viewer-set-renderings!" renderings)
   (slot-set! v 'renderings renderings)
   (slot-set! v 'size #f)
   (slot-set! v 'offset (cons 0 0))
@@ -285,6 +305,8 @@ the image, or centring an image smaller than the view."
 (define (tui-image-viewer-set-offset! v row column)
   "Show the image with its cell at ROW and COLUMN at the top-left of the
 view, as near as the image allows."
+  (check-type "tui-image-viewer-set-offset!" exact-integer? row "an exact integer")
+  (check-type "tui-image-viewer-set-offset!" exact-integer? column "an exact integer")
   (let ((off (clamp-offset v (cons row column))))
     (unless (equal? off (slot-ref v 'offset))
       (slot-set! v 'offset off)
@@ -294,6 +316,7 @@ view, as near as the image allows."
   "Show the rendering named SIZE.  The point of the image at ANCHOR, a
 pair (LINE . COLUMN) in the view, stays where it is; by default, the
 middle of the view."
+  (check-anchor "tui-image-viewer-set-size!" anchor)
   (unless (assq size (slot-ref v 'renderings))
     (error "tui-image-viewer-set-size!: no rendering of size" size))
   (unless (eq? size (slot-ref v 'size))
@@ -321,6 +344,8 @@ middle of the view."
   "Show the size STEPS bigger, or smaller if STEPS is negative, as far
 as there are sizes, keeping the point at ANCHOR as
 tui-image-viewer-set-size! does.  Return #t if the size changed."
+  (check-type "tui-image-viewer-zoom!" exact-integer? steps "an exact integer")
+  (check-anchor "tui-image-viewer-zoom!" anchor)
   (let* ((ss (sizes v))
          (i (list-index (lambda (s) (eq? s (slot-ref v 'size))) ss)))
     (and i
