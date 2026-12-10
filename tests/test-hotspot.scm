@@ -27,5 +27,13 @@
 (test-error "and a place of integers" #t (in-hotspot? (car spots) 0 'x))
 (test-error "a hotspot's places are not negative" #t (hotspot-new -1 0 0 0 0 0 '("x")))
 (test-error "nor end before they start" #t (hotspot-new 2 0 0 1 0 0 '("x")))
+(test-error "same-line end cell is not before start" #t
+  (hotspot-new 0 8 2 0 2 8 '("x")))
+(test-error "same-line end codepoint is not before start" #t
+  (hotspot-new 0 2 8 0 8 2 '("x")))
+(test-assert "same-line endpoints may be equal"
+  (in-hotspot? (hotspot-new 0 2 3 0 2 3 '("x")) 0 2))
+(test-assert "wrapped endpoints may have smaller cell and codepoint positions"
+  (hotspot? (hotspot-new 0 8 8 1 2 2 '("x" "y"))))
 
 (test-end "hotspot")

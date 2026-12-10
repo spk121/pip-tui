@@ -260,7 +260,7 @@ in alphabetical order.  PROPERTIES may include #:collation."
 (define-widget-property unfocused-highlight-color
   tui-list-menu-unfocused-highlight-color
   tui-list-menu-set-unfocused-highlight-color!
-  check-color)
+  (lambda (who c) (unless (eq? c #f) (check-color who c))))
 (define-widget-property scroll-step
   tui-list-menu-scroll-step tui-list-menu-set-scroll-step!
   check-scroll-step)
