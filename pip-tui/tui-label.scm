@@ -2,6 +2,7 @@
   #:use-module (oop goops)
   #:use-module (pip-tui render-lib)
   #:use-module (pip-tui tui-widget)
+  #:use-module (pip-tui typecheck)
   #:export (<tui-label>
             tui-label?
             tui-label-new
@@ -39,6 +40,14 @@
 (define (tui-label? x)
   (is-a? x <tui-label>))
 
+(define (check-text who text)
+  (check-type who string? text "a string"))
+
+(define-method (initialize (w <tui-label>) initargs)
+  (check-text (symbol->string (class-name (class-of w)))
+              (get-keyword #:text initargs ""))
+  (next-method))
+
 (define (tui-label-new y x height width . properties)
   "Create a label of HEIGHT lines and WIDTH columns with its top-left
 corner at line Y, column X.  PROPERTIES are keywords and values, such as
@@ -46,7 +55,7 @@ corner at line Y, column X.  PROPERTIES are keywords and values, such as
   (apply make <tui-label> #:y y #:x x #:height height #:width width
          properties))
 
-(define-widget-property text tui-label-text tui-label-set-text!)
+(define-widget-property text tui-label-text tui-label-set-text! check-text)
 (define-widget-property ellipsize tui-label-ellipsize tui-label-set-ellipsize!)
 (define-widget-property line-wrap tui-label-line-wrap tui-label-set-line-wrap!)
 

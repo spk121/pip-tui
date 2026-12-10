@@ -130,4 +130,13 @@
     (remove-hook! button-press-hook note-press!)
     (take-symbolic-actions!)))
 
+(with-test-screen (5 30)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [b (tui-button-new 0 0 1 10 "OK")])
+    (test-equal "a button's label is a string" 'wrong-type-arg
+      (key (lambda () (tui-button-set-label! b 'ok))))
+    (test-equal "and is kept" "OK" (tui-button-label b))))
+
 (test-end "tui-button")

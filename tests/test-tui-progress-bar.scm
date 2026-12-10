@@ -79,4 +79,15 @@
           'ok))
       (lambda (key . args) key))))
 
+(with-test-screen (5 30)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [b (tui-progress-bar-new 0 0 1 10)])
+    (test-equal "a fraction is a number" 'wrong-type-arg
+      (key (lambda () (tui-progress-bar-set-fraction! b "half"))))
+    (test-equal "and is kept" 0.0 (tui-progress-bar-fraction b))
+    (test-equal "the text goes left or top" 'wrong-type-arg
+      (key (lambda () (tui-progress-bar-set-text-location! b 'right))))))
+
 (test-end "tui-progress-bar")

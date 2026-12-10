@@ -6,6 +6,7 @@
   #:use-module (pip-tui tui-action)
   #:use-module (pip-tui tui-widget)
   #:use-module (pip-tui tui-label)
+  #:use-module (pip-tui typecheck)
   #:export (<tui-menubar>
             tui-menubar?
             tui-menubar-new
@@ -38,15 +39,27 @@
 (define (tui-menubar? x)
   (is-a? x <tui-menubar>))
 
+(define (check-key-label-alist who kv)
+  (check-type who (lambda (kv)
+                    (and (list? kv)
+                         (and-map (lambda (e) (and (pair? e)
+                                                 (or (char? (car e))
+                                                     (exact-integer? (car e)))))
+                                kv)))
+              kv "an alist of keys, characters or key codes, and labels"))
+
 (define (tui-menubar-new y x height width . properties)
   "Create a menubar of HEIGHT lines and WIDTH columns with its top-left
 corner at line Y, column X.  PROPERTIES are keywords and values, such as
 #:key-label-alist '((#\\x . \"SLEEP\"))."
+  (check-key-label-alist "tui-menubar-new"
+                         (get-keyword #:key-label-alist properties '()))
   (apply make <tui-menubar> #:y y #:x x #:height height #:width width
          properties))
 
 (define-widget-property key-label-alist
-  tui-menubar-key-label-alist tui-menubar-set-key-label-alist!)
+  tui-menubar-key-label-alist tui-menubar-set-key-label-alist!
+  check-key-label-alist)
 
 (define (key-label-alist->string kv)
   "Render an alist whose CARs are ncurses keys and whose CDRs are short
