@@ -111,6 +111,7 @@ screen and return it, or return #f if none arrived."
   "Process events using the event handlers in the action map AMAP.
 Loop continuously until the break signal is received or until some add
 a 'main-loop-break signal to the queue."
+  (assert-action-map amap)
   (let ([running #t]
 	[verbose #f]
 	[last-idle-time (now)]
