@@ -264,6 +264,7 @@ audio.go: action.go event.go
 chiptune.go: audio.go typecheck.go
 radio.go: audio.go chiptune.go
 image.go: typecheck.go
+gpsd.go: typecheck.go
 tui-image.go: coords.go event.go pip-colors.go pip-color-names.go image.go tui-action.go tui-widget.go
 
 check: all
