@@ -13,6 +13,7 @@
    tests do; while it is connected, they refuse.  */
 
 #include <libguile.h>
+#include <float.h>
 #include <pthread.h>
 #include <string.h>
 
@@ -73,10 +74,54 @@ scm_to_slot (SCM s)
   return (int) scm_to_signed_integer (s, 0, AE_LOOP_SLOTS - 1);
 }
 
+/* The most frames a time may be: about 3000 years, so that sums of
+   times cannot overflow.  */
+#define MAX_FRAMES (INT64_C (1) << 52)
+
+/* N, a number of frames from 0 to MAX_FRAMES: a time, or the length of
+   a fade or a ramp.  */
 static int64_t
-frames (SCM n)
+frames_arg (SCM n, int pos, const char *who)
 {
-  return scm_to_int64 (n);
+  int64_t f = scm_to_int64 (n);
+  if (f < 0 || f > MAX_FRAMES)
+    scm_out_of_range_pos (who, n, scm_from_int (pos));
+  return f;
+}
+
+/* X, a real number from LO to HI.  NaN is in no range.  */
+static double
+real_arg (SCM x, double lo, double hi, int pos, const char *who)
+{
+  double d;
+  if (!scm_is_real (x))
+    scm_wrong_type_arg (who, pos, x);
+  d = scm_to_double (x);
+  if (!(d >= lo && d <= hi))
+    scm_out_of_range_pos (who, x, scm_from_int (pos));
+  return d;
+}
+
+/* A gain: finite, and not negative.  */
+static float
+gain_arg (SCM x, int pos, const char *who)
+{
+  return (float) real_arg (x, 0.0, FLT_MAX, pos, who);
+}
+
+/* S, a string with no NUL, which C would cut short, in the locale's
+   encoding.  Free it after use.  */
+static char *
+c_string_arg (SCM s, int pos, const char *who)
+{
+  size_t n;
+  if (!scm_is_string (s))
+    scm_wrong_type_arg (who, pos, s);
+  n = scm_c_string_length (s);
+  for (size_t i = 0; i < n; i++)
+    if (SCM_CHAR (scm_c_string_ref (s, i)) == 0)
+      scm_misc_error (who, "the string has a NUL in it: ~S", scm_list_1 (s));
+  return scm_to_locale_string (s);
 }
 
 /****************************************************************/
@@ -116,13 +161,23 @@ g_tune_new (void)
 static SCM
 g_tune_note (SCM tune, SCM voice, SCM start, SCM params)
 {
+  static const char who[] = "%tune-note!";
+  ae_tune *t = scm_to_tune (tune);
   ae_note n;
   double v[11];
   SCM p = params;
+  if (scm_ilength (params) != 13)
+    scm_wrong_type_arg_msg (who, 4, params, "a list of 13 note parameters");
   for (int i = 0; i < 11; i++, p = scm_cdr (p))
-    v[i] = scm_to_double (scm_car (p));
-  n.voice = scm_to_int (voice);
-  n.start = frames (start);
+    {
+      /* A stage is at most a day long, so that the length of the note
+         in frames fits; a frequency is finite; a level and the duty
+         are from 0 to 1.  */
+      double hi = i < 4 ? 86400.0 : i < 8 ? DBL_MAX : 1.0;
+      v[i] = real_arg (scm_car (p), 0.0, hi, 4, who);
+    }
+  n.voice = (int) scm_to_signed_integer (voice, 0, AE_TUNE_VOICES - 1);
+  n.start = frames_arg (start, 3, who);
   n.attack = v[0];
   n.decay = v[1];
   n.sustain = v[2];
@@ -134,15 +189,16 @@ g_tune_note (SCM tune, SCM voice, SCM start, SCM params)
   n.a_attack = v[8];
   n.a_sustain = v[9];
   n.duty = v[10];
-  n.wave = scm_to_int (scm_car (p)) ? AE_WAVE_SINE : AE_WAVE_SQUARE;
+  n.wave = scm_to_signed_integer (scm_car (p), 0, 1) ? AE_WAVE_SINE : AE_WAVE_SQUARE;
   n.noise = scm_is_true (scm_cadr (p));
-  return scm_from_bool (ae_tune_add (scm_to_tune (tune), &n));
+  return scm_from_bool (ae_tune_add (t, &n));
 }
 
 static SCM
 g_tune_commit (SCM tune, SCM frame)
 {
-  ae_tune_commit (scm_to_tune (tune), frames (frame));
+  ae_tune *t = scm_to_tune (tune);
+  ae_tune_commit (t, frames_arg (frame, 2, "%tune-commit!"));
   ap_wake_feeder ();
   return SCM_UNSPECIFIED;
 }
@@ -150,7 +206,8 @@ g_tune_commit (SCM tune, SCM frame)
 static SCM
 g_tune_end (SCM tune, SCM frame)
 {
-  ae_tune_end (scm_to_tune (tune), frames (frame));
+  ae_tune *t = scm_to_tune (tune);
+  ae_tune_end (t, frames_arg (frame, 2, "%tune-end!"));
   ap_wake_feeder ();
   return SCM_UNSPECIFIED;
 }
@@ -195,7 +252,7 @@ static SCM
 g_sample_load (SCM path)
 {
   char err[256];
-  char *p = scm_to_locale_string (path);
+  char *p = c_string_arg (path, 1, "%sample-load");
   ae_sample *s = ae_sample_load (p, err, sizeof err);
   free (p);
   if (!s)
@@ -209,7 +266,7 @@ g_file_duration (SCM path)
 {
   int64_t frames;
   int rate;
-  char *p = scm_to_locale_string (path);
+  char *p = c_string_arg (path, 1, "%file-duration");
   int ok = ae_file_length (p, &frames, &rate);
   free (p);
   if (!ok)
@@ -257,7 +314,7 @@ static SCM
 g_render (SCM stream, SCM n)
 {
   ae_stream s = scm_to_stream (stream, "%audio-render");
-  int64_t count = scm_to_int64 (n);
+  int64_t count = frames_arg (n, 2, "%audio-render");
   SCM bv;
   refuse_if_open ("%audio-render");
   bv = scm_c_make_bytevector (sizeof (float) * AE_CHANNELS * count);
@@ -313,9 +370,14 @@ g_take_events (void)
 static SCM
 g_effect_play (SCM sample, SCM at, SCM gain, SCM pan)
 {
+  static const char who[] = "%effect-play";
   ae_sample *s = scm_to_sample (sample);
-  int64_t a = frames (at);
-  float g = (float) scm_to_double (gain), p = (float) scm_to_double (pan);
+  /* A negative time is as soon as possible.  */
+  int64_t a = scm_to_int64 (at);
+  float g = gain_arg (gain, 3, who);
+  float p = (float) real_arg (pan, -1.0, 1.0, 4, who);
+  if (a > MAX_FRAMES)
+    scm_out_of_range_pos (who, at, scm_from_int (2));
   LOCK ();
   ae_effect_play (engine, s, a, g, p);
   UNLOCK ();
@@ -337,8 +399,8 @@ g_loop_start (SCM slot, SCM sample, SCM gain, SCM fade)
 {
   int i = scm_to_slot (slot);
   ae_sample *s = scm_to_sample (sample);
-  float g = (float) scm_to_double (gain);
-  int64_t f = frames (fade);
+  float g = gain_arg (gain, 3, "%loop-start");
+  int64_t f = frames_arg (fade, 4, "%loop-start");
   LOCK ();
   ae_loop_start (engine, i, s, g, f);
   UNLOCK ();
@@ -349,7 +411,7 @@ static SCM
 g_loop_stop (SCM slot, SCM fade)
 {
   int i = scm_to_slot (slot);
-  int64_t f = frames (fade);
+  int64_t f = frames_arg (fade, 2, "%loop-stop");
   LOCK ();
   ae_loop_stop (engine, i, f);
   UNLOCK ();
@@ -360,8 +422,8 @@ static SCM
 g_loop_volume (SCM slot, SCM gain, SCM ramp)
 {
   int i = scm_to_slot (slot);
-  float g = (float) scm_to_double (gain);
-  int64_t r = frames (ramp);
+  float g = gain_arg (gain, 2, "%loop-volume");
+  int64_t r = frames_arg (ramp, 3, "%loop-volume");
   LOCK ();
   ae_loop_volume (engine, i, g, r);
   UNLOCK ();
@@ -439,9 +501,11 @@ static SCM
 g_player_play (SCM player, SCM src, SCM start, SCM fade)
 {
   ae_player_id p = scm_to_player (player, "%player-play");
+  /* The numbers first: the source allocates.  */
+  int64_t st = frames_arg (start, 3, "%player-play");
+  int64_t f = frames_arg (fade, 4, "%player-play");
   source_mem mem;
   ae_source s = scm_to_source (src, &mem, "%player-play");
-  int64_t st = frames (start), f = frames (fade);
   int id;
   LOCK ();
   id = ae_player_play (engine, p, &s, st, f);
@@ -457,9 +521,9 @@ static SCM
 g_player_queue (SCM player, SCM src, SCM start)
 {
   ae_player_id p = scm_to_player (player, "%player-queue");
+  int64_t st = frames_arg (start, 3, "%player-queue");
   source_mem mem;
   ae_source s = scm_to_source (src, &mem, "%player-queue");
-  int64_t st = frames (start);
   int id;
   LOCK ();
   id = ae_player_queue (engine, p, &s, st);
@@ -474,7 +538,7 @@ static SCM
 g_player_skip (SCM player, SCM fade)
 {
   ae_player_id p = scm_to_player (player, "%player-skip");
-  int64_t f = frames (fade);
+  int64_t f = frames_arg (fade, 2, "%player-skip");
   int id;
   LOCK ();
   id = ae_player_skip (engine, p, f);
@@ -488,7 +552,7 @@ static SCM
 g_player_stop (SCM player, SCM fade)
 {
   ae_player_id p = scm_to_player (player, "%player-stop");
-  int64_t f = frames (fade);
+  int64_t f = frames_arg (fade, 2, "%player-stop");
   LOCK ();
   ae_player_stop (engine, p, f);
   ap_flush (p == AE_PLAYER_MUSIC ? AE_MUSIC : AE_VOICE);
@@ -501,8 +565,8 @@ static SCM
 g_player_volume (SCM player, SCM gain, SCM ramp)
 {
   ae_player_id p = scm_to_player (player, "%player-volume");
-  float g = (float) scm_to_double (gain);
-  int64_t r = frames (ramp);
+  float g = gain_arg (gain, 2, "%player-volume");
+  int64_t r = frames_arg (ramp, 3, "%player-volume");
   LOCK ();
   ae_player_volume (engine, p, g, r);
   UNLOCK ();
@@ -545,8 +609,8 @@ g_player_underruns (SCM player)
 static SCM
 g_voice_duck (SCM level, SCM ramp)
 {
-  float l = (float) scm_to_double (level);
-  int64_t r = frames (ramp);
+  float l = (float) real_arg (level, 0.0, 1.0, 1, "%voice-duck");
+  int64_t r = frames_arg (ramp, 2, "%voice-duck");
   LOCK ();
   ae_voice_duck (engine, l, r);
   UNLOCK ();
