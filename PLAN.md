@@ -207,7 +207,8 @@ Phase 3 is complete; it ends at version 0.1.2.
         each cell's pair of colours and pattern chosen by a search of
         every pair of the palette's colours, by default xterm's 256.
         `image-renderings` makes three sizes, fitted to 320 x 240,
-        160 x 120 and 80 x 60 pixels.  `tests/test-image.scm` checks
+        160 x 120 and 80 x 60 pixels, the height reduced more than the
+        width for the shape of a sextant pixel.  `tests/test-image.scm` checks
         it, the search against a search of every pair and pattern.
   - [ ] Draw a rendering in a widget, and take the old `png.scm`,
         `pip-image.scm` and `pip_png.c` away.

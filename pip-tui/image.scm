@@ -28,13 +28,21 @@
 ;;;
 ;;; (image-renderings IMAGE) makes three, of the image shrunk to fit
 ;;; 320 x 240, 160 x 120 and 80 x 60 pixels; in cells, 160 x 80, 80 x 40
-;;; and 40 x 20 at most:
+;;; and 40 x 20 at most, and squashed as below:
 ;;;
 ;;;   (define r (image-renderings (load-png "gaucho.png")))
 ;;;   (rendering-columns (assq-ref r 'small))
 ;;;
+;;; A sextant pixel is not square: a character cell twice as tall as it
+;;; is wide makes each of its 2 x 3 pixels 3 wide and 4 tall.  So, to
+;;; look right on the screen, the image is squashed as it is shrunk,
+;;; its height reduced more than its width by that shape: a 640 x 480
+;;; picture fits 320 x 240 as 320 x 180 pixels, 160 x 60 cells.  The
+;;; shape of a cell is #:cell-aspect, its width over its height, 1/2 by
+;;; default; with 2/3, a pixel is square and nothing is squashed.
+;;;
 ;;; An image is never enlarged: one smaller than a size is rendered at
-;;; its own size.
+;;; its own size, squashed.
 
 (define-module (pip-tui image)
   #:use-module (srfi srfi-1)
@@ -129,11 +137,15 @@ average, in linear light, of the area of the old image it covers."
                     (image-width image) (image-height image)
                     width height))))
 
-(define (image-fit image max-width max-height)
+(define* (image-fit image max-width max-height #:key (pixel-aspect 1))
   "Return IMAGE shrunk, keeping its aspect ratio, to be no wider than
-MAX-WIDTH and no taller than MAX-HEIGHT, or IMAGE itself if it fits."
+MAX-WIDTH and no taller than MAX-HEIGHT, or IMAGE itself if it fits and
+is not squashed.  PIXEL-ASPECT is the width over the height of each
+pixel where the result is shown: below 1, the height is reduced more
+than the width, so that the picture keeps its shape there."
   (let* ((w (image-width image))
-         (h (image-height image))
+         ;; The height in pixels of that shape that shows the image.
+         (h (* (image-height image) pixel-aspect))
          (scale (min 1 (/ max-width w) (/ max-height h))))
     (image-resize image
                   (max 1 (min max-width (round (* w scale))))
@@ -211,12 +223,18 @@ column and row are repeated to fill it."
     (medium 160 120)
     (small 80 60)))
 
-(define* (image-renderings image #:key (palette xterm-palette))
+(define* (image-renderings image #:key (palette xterm-palette) (cell-aspect 1/2))
   "Return an alist of three renderings of IMAGE, large, medium and
 small, as rendering-sizes gives them: each of IMAGE shrunk to fit that
-size, and rendered with PALETTE."
-  (map (lambda (size)
-         (cons (car size)
-               (image->rendering (image-fit image (cadr size) (caddr size))
-                                 #:palette palette)))
-       rendering-sizes))
+size, and rendered with PALETTE.  CELL-ASPECT is the width over the
+height of a character cell; the image is squashed as it is shrunk, so
+that it keeps its shape in cells of that shape.  A cell's pixels are a
+half of its width and a third of its height, so with 1/2 each is 3/4
+as wide as tall."
+  (let ((pixel-aspect (* 3/2 cell-aspect)))
+    (map (lambda (size)
+           (cons (car size)
+                 (image->rendering (image-fit image (cadr size) (caddr size)
+                                              #:pixel-aspect pixel-aspect)
+                                   #:palette palette)))
+         rendering-sizes)))

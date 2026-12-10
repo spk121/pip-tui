@@ -57,7 +57,10 @@ pip-tui NEWS                                              -*- outline -*-
   least error, by a search of every pair, by default of xterm's 256
   colours.  A rendering is a u32vector of code points and u8vectors of
   foreground and background indices.  image-renderings makes three, of
-  the image fitted to 320 x 240, 160 x 120 and 80 x 60 pixels.  The C
+  the image fitted to 320 x 240, 160 x 120 and 80 x 60 pixels, and
+  squashed as it is shrunk so that it keeps its shape on the screen,
+  where a sextant pixel is 3 wide and 4 tall in a 1:2 cell
+  (#:cell-aspect).  The C
   part is built by `make` when libpng is installed.
 - pip-boy-demo makes sound: its tabs clunk, and its RADIO page plays
   three chiptune stations, with static as it is tuned, at the volume

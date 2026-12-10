@@ -141,6 +141,12 @@ the nearer of the two."
   (test-equal "a wide image" '(320 1) (size (image-fit (solid 3000 2 '(0 0 0)) 320 240)))
   (let ((small (solid 50 40 '(1 2 3))))
     (test-eq "an image that fits is not enlarged" small (image-fit small 320 240)))
+  (test-equal "#:pixel-aspect 3/4 squashes the height by a quarter"
+    '(320 180) (size (image-fit (solid 640 480 '(0 0 0)) 320 240 #:pixel-aspect 3/4)))
+  (test-equal "even when that leaves the width short of the box"
+    '(240 240) (size (image-fit (solid 480 640 '(0 0 0)) 320 240 #:pixel-aspect 3/4)))
+  (test-equal "an image that fits is squashed but not enlarged"
+    '(50 30) (size (image-fit (solid 50 40 '(0 0 0)) 320 240 #:pixel-aspect 3/4)))
   (test-equal "a colour is kept" '(10 200 30)
     (image-ref (image-resize (solid 7 5 '(10 200 30)) 3 2) 1 1))
   (test-equal "pixels are averaged in linear light: black and white make 188"
@@ -240,9 +246,14 @@ the nearer of the two."
   (let ((rs (image-renderings (solid 640 480 '(0 95 0)))))
     (test-equal "image-renderings: large, medium and small"
       '(large medium small) (map car rs))
-    (test-equal "in cells, of the image fitted to 320x240, 160x120 and 80x60"
-      '((160 80) (80 40) (40 20))
+    (test-equal "of the image fitted to 320x240, 160x120 and 80x60, squashed for 1:2 cells"
+      ;; 320 x 180, 160 x 90 and 80 x 45 pixels.
+      '((160 60) (80 30) (40 15))
       (map (lambda (r) (list (rendering-columns (cdr r)) (rendering-rows (cdr r)))) rs))
+    (test-equal "#:cell-aspect 2/3 makes square pixels, and does not squash"
+      '((160 80) (80 40) (40 20))
+      (map (lambda (r) (list (rendering-columns (cdr r)) (rendering-rows (cdr r))))
+           (image-renderings (solid 640 480 '(0 95 0)) #:cell-aspect 2/3)))
     (test-equal "each from the image" (list #\space 22 22)
       (rendering-ref (assq-ref rs 'small) 5 5))))
 
