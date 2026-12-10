@@ -231,11 +231,12 @@ audio-pulse.o: audio-pulse.c audio-pulse.h audio-engine.h
 	$(SCM_ENV) $(GUILD) compile $(SCMFLAGS) -o $@ $<
 
 # Module dependencies, so that imported modules are compiled first.
-data-lib.go time.go typecheck.go pip-color-names.go gpsd.go:
+time.go typecheck.go pip-color-names.go gpsd.go:
+data-lib.go: typecheck.go
 unistring.go: typecheck.go
 fribidi.go: $(CORE_LIB)
 string-lib.go: typecheck.go unistring.go fribidi.go
-hotspot.go: string-lib.go
+hotspot.go: string-lib.go typecheck.go
 coords.go: typecheck.go
 event.go: typecheck.go
 action.go: typecheck.go
