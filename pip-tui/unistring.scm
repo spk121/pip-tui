@@ -44,8 +44,12 @@ columns that the bytevector's UTF-32 string would occupy."
   "Return the number of screen columns this string would occupy
 on a character cell terminal."
   (assert-string str)
-  ;; Create a null-terminated bytevector containing STR
-  (u32-strwidth (string->null-terminated-utf32-bytevector str) "UTF-32"))
+  ;; Create a null-terminated bytevector containing STR.  A NUL in STR,
+  ;; a control character of no width, would end it early, so it is
+  ;; left out.
+  (u32-strwidth (string->null-terminated-utf32-bytevector
+                 (string-delete #\nul str))
+                "UTF-32"))
 
 (define (string-possible-linebreaks str)
   "Return a list with an element for each character of STR: whether a
@@ -66,7 +70,8 @@ and where the Unicode line-breaking rules allow.  Each line keeps the
 spaces it ends with, which do not count towards its width.  A line
 with nowhere to break may be wider than WIDTH."
   (assert-string str)
-  (assert-exact-integer width)
+  (check-type "string-split-at-line-breaks" exact-non-negative-integer? width
+              "a width, an exact integer 0 or more")
   (let ((breaks (list->vector (string-possible-linebreaks str)))
         (n (string-length str)))
     (define (fits? start end)

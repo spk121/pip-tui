@@ -4,6 +4,8 @@
 
 (test-equal "width ascii" 5 (string-width "hello"))
 (test-equal "width wide CJK" 4 (string-width "日本"))
+(test-equal "a NUL does not end a string's width" 4
+  (string-width (string #\a #\b #\nul #\c #\d)))
 (test-equal "substring-width" 2 (substring-width "a日b" 1 2))
 
 (test-equal "crlf->lf" "a\nb\nc" (string-convert-crlf-to-lf "a\r\nb\r\nc"))
@@ -60,5 +62,8 @@
   (string-list-truncate! (list "ab" "cd" "ef") 3))
 (test-equal "remainder" '("d" "ef")
   (string-list-remainder (list "ab" "cd" "ef") 3))
+
+(test-error "a width to split at is not negative" #t
+  ((@ (pip-tui unistring) string-split-at-line-breaks) "a b" -1))
 
 (test-end "string-lib")
