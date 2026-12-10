@@ -117,6 +117,7 @@
   #:use-module (pip-tui pip-color-names)
   #:use-module (pip-tui tui-action)
   #:use-module (pip-tui tui-widget)
+  #:use-module (pip-tui typecheck)
   #:export (<tui-list-menu>
             tui-list-menu?
             tui-list-menu-new
@@ -225,10 +226,22 @@ value; or a list of a string, an optional value string, and keywords."
 (define (tui-list-menu? x)
   (is-a? x <tui-list-menu>))
 
+(define (check-entries who lst)
+  (check-type who list? lst "a list of entries"))
+
+(define (check-color who c)
+  (check-type who (lambda (c) (and (exact-integer? c) (<= 0 c 255))) c
+              "a colour index from 0 to 255"))
+
+(define (check-scroll-step who n)
+  (check-type who exact-positive-integer? n "a positive exact integer"))
+
 (define (tui-list-menu-new y x height width entries . properties)
   "Create a list menu of HEIGHT lines and WIDTH columns with its
 top-left corner at line Y, column X, showing ENTRIES.  PROPERTIES are
 keywords and values, such as #:border-type 'border-light."
+  (check-entries "tui-list-menu-new" entries)
+  (check-scroll-step "tui-list-menu-new" (get-keyword #:scroll-step properties 4))
   (let ([M (apply make <tui-list-menu>
                   #:y y #:x x #:height height #:width width
                   properties)])
@@ -242,12 +255,15 @@ in alphabetical order.  PROPERTIES may include #:collation."
          #:alphabetical? #t properties))
 
 (define-widget-property disabled-color
-  tui-list-menu-disabled-color tui-list-menu-set-disabled-color!)
+  tui-list-menu-disabled-color tui-list-menu-set-disabled-color!
+  check-color)
 (define-widget-property unfocused-highlight-color
   tui-list-menu-unfocused-highlight-color
-  tui-list-menu-set-unfocused-highlight-color!)
+  tui-list-menu-set-unfocused-highlight-color!
+  check-color)
 (define-widget-property scroll-step
-  tui-list-menu-scroll-step tui-list-menu-set-scroll-step!)
+  tui-list-menu-scroll-step tui-list-menu-set-scroll-step!
+  check-scroll-step)
 
 (define (entries M) (slot-ref M 'entries))
 (define (current M) (slot-ref M 'current))
@@ -267,7 +283,7 @@ in alphabetical order.  PROPERTIES may include #:collation."
   "Return the index of the entry REF, an index or a label, of the list
 menu M, or #f if there is no such entry."
   (cond
-   [(integer? ref)
+   [(exact-integer? ref)
     (and (< -1 ref (tui-list-menu-length M)) ref)]
    [(string? ref)
     (list-index (lambda (e) (string=? ref (entry-label e))) (entries M))]
@@ -294,6 +310,8 @@ none."
 
 (define (tui-list-menu-set-value! M ref value)
   "Set the value of the entry REF of the menu M to the string VALUE."
+  (check-type "tui-list-menu-set-value!" (lambda (v) (or (not v) (string? v)))
+              value "a string or #f")
   (set-entry-value! (ref->entry M ref "tui-list-menu-set-value!") value)
   (update! M))
 
@@ -412,6 +430,7 @@ that it is shown, then draw the menu."
 (define (tui-list-menu-set-entries! M lst)
   "Replace the entries of the list menu M with LST, and put the cursor
 on the first enabled entry."
+  (check-entries "tui-list-menu-set-entries!" lst)
   (let ([es (sort-entries M (map ->entry lst))])
     (slot-set! M 'entries es)
     (slot-set! M 'current (and (pair? es) (or (first-enabled es) 0)))
@@ -431,6 +450,7 @@ its #:data value if it has one or else by its label; if that entry is
 gone, it stays at the same place in the list.  The menu stays
 scrolled where it was.  If the entry under the cursor changes, or its
 label or value does, the menu sends list-menu-change."
+  (check-entries "tui-list-menu-update-entries!" lst)
   (let* ([old (and (current M) (list-ref (entries M) (current M)))]
          [es (sort-entries M (map ->entry lst))]
          [i (and old
@@ -462,6 +482,8 @@ label or value does, the menu sends list-menu-change."
 list menu M before the entry at INDEX, or at the end if INDEX is not
 given.  In an alphabetical menu, the entry goes in its alphabetical
 place instead.  The cursor stays on the entry it was on."
+  (check-type "tui-list-menu-insert!" (lambda (i) (or (not i) (exact-integer? i)))
+              index "an exact integer")
   (let* ([n (tui-list-menu-length M)]
          ;; An alphabetical menu ignores the index, so that an entry
          ;; whose label equals others' goes after them.

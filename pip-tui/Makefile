@@ -251,7 +251,7 @@ tui-typewriter.go: coords.go event.go pip-colors.go string-lib.go tui-action.go 
 tui-progress-bar.go: string-lib.go pip-color-names.go coords.go render-lib.go tui-widget.go
 tui-terminal.go: data-lib.go time.go hotspot.go coords.go event.go pip-color-names.go render-lib.go tui-widget.go tui-typewriter.go
 tui-menubar.go: data-lib.go event.go tui-action.go tui-widget.go tui-label.go
-tui-list-menu.go: data-lib.go string-lib.go coords.go event.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go
+tui-list-menu.go: data-lib.go string-lib.go coords.go event.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go typecheck.go
 tui-button.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go
 tui-dialog.go: pip-colors.go string-lib.go coords.go event.go action-map.go render-lib.go tui-action.go tui-widget.go tui-button.go typecheck.go
 tui-notebook.go: string-lib.go coords.go event.go action-map.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go tui-button.go typecheck.go

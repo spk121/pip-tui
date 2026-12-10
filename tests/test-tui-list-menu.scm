@@ -372,4 +372,20 @@
 (test-locale-order "sv_SE.UTF-8" '("apple" "Apple" "banana" "olive" "zebra" "öl"))
 (test-locale-order "de_DE.UTF-8" '("apple" "Apple" "banana" "öl" "olive" "zebra"))
 
+(with-test-screen (12 40)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [M (tui-list-menu-new 0 0 5 20 '("A" "B" "C"))])
+    (test-eq "entry 1.0 is no entry" #f (tui-list-menu-index M 1.0))
+    (test-equal "so removing it is out of range" 'out-of-range
+      (key (lambda () (tui-list-menu-remove! M 1.0))))
+    (test-equal "and the entries are kept" '("A" "B" "C") (tui-list-menu-labels M))
+    (test-equal "an index to insert at is an integer" 'wrong-type-arg
+      (key (lambda () (tui-list-menu-insert! M "D" 1.5))))
+    (test-equal "the scroll step is positive" 'wrong-type-arg
+      (key (lambda () (tui-list-menu-set-scroll-step! M 0))))
+    (test-equal "the entries are a list" 'wrong-type-arg
+      (key (lambda () (tui-list-menu-set-entries! M "ABC"))))))
+
 (test-end "tui-list-menu")
