@@ -371,7 +371,13 @@
   (test-error "a file name has no NUL" #t
     ((@@ (pip-tui audio) %sample-load) (string-append short-path "\x00.x")))
   (test-error "a start is not negative" #t
-    ((@@ (pip-tui audio) %player-play) 'music short-path -1 0)))
+    ((@@ (pip-tui audio) %player-play) 'music short-path -1 0))
+  (test-error "a command's arguments have no NUL" #t
+    ((@@ (pip-tui audio) %player-play) 'music '("true" "a\x00b") 0 0))
+  (test-error "and are strings" #t
+    ((@@ (pip-tui audio) %player-queue) 'music '("true" 1) 0))
+  (test-error "a source is a file name, a tune or a command" #t
+    ((@@ (pip-tui audio) %player-play) 'music 42 0 0)))
 
 (if (audio-available?)
     (run-tests)
