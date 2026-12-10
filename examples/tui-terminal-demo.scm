@@ -35,7 +35,7 @@
   (enqueue-symbolic-action 'main-loop-detach term)
   (enqueue-symbolic-action 'main-loop-break term))
 
-(define TT (tui-terminal-new 4 1 25 45 ceefax-text-1
+(define TT (tui-terminal-new 4 1 25 45 wavelength-text
 			     #:completion-cb finalize))
 
 ;; Make an action map
