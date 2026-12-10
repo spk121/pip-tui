@@ -167,4 +167,6 @@
 (test-error "its enabled flag a boolean" #t (action-new "a" 'yes #f #f #f))
 (test-error "its callbacks procedures or #f" #t (action-new "a" #t #f 'cb #f))
 
+(test-error "an action map holds (action . target) pairs" #t (action-map-new '(1 2)))
+
 (test-end "action")
