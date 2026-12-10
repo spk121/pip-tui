@@ -91,6 +91,17 @@ pip-tui NEWS                                              -*- outline -*-
   the graphic characters typed, at most once an idle event, and
   typeclick-attach! in (pip-tui audio) puts a short tick on it.  New
   demo tui-typewriter-demo.
+- tui-terminal is rebuilt on tui-typewriter, so it types as one does:
+  wrapped at word boundaries first, at #:rate characters a second
+  (74 by default), with no pause on the padding at the ends of lines,
+  scrolling as it types past the bottom, and waiting while it is
+  hidden.  Its ticks come from typewriter-hook, so typeclick-attach!
+  makes them, and when it has typed everything it queues
+  (typewriter-done . TERMINAL).  The symbolic actions
+  sound-terminal-glyph-new and sound-terminal-drawing-end are gone;
+  the demos that played a click on them use typeclick-attach!.  Text
+  taller than the terminal scrolls to show the selected link, where a
+  link below the bottom used to be cut off with "⋮".
 - *xterm-colors* in (pip-tui pip-colors) gives colours 0 to 15 xterm's
   default values, such as #cd0000 for red and #e5e5e5 for white, as
   (pip-tui image) does, in place of #800000 and #c0c0c0.

@@ -81,12 +81,6 @@
  (action-new "menubar-keypress" #t '() menubar-keypress-action-activate #f)
  menubar2)
 
-
-;; (action-map-add-action!
-;;  amap
-;;  (action-new "sound-terminal-glyph-new" #t '() sound-action-activate #f)
-;;  TT)
-
 (main-loop amap)
 
 (endwin)

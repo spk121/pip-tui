@@ -225,6 +225,9 @@ Phase 3 is complete; it ends at version 0.1.2.
       `typeclick-attach!` in `(pip-tui audio)` hangs a tick on it.
       `tests/test-tui-typewriter.scm` and
       `examples/tui-typewriter-demo.scm`.
+  - [x] `tui-terminal` is a `tui-typewriter` with links: it types,
+        wraps, scrolls and ticks the same way, and scrolls to the
+        selected link.
 - [x] Audio engine: replace the single chiptune stream with the design
       in "Audio design" below.  The demos use it, and the old
       `(pip-tui pulseaudio)` is gone.

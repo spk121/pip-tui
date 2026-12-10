@@ -21,7 +21,14 @@
             tui-typewriter-set-cursor!
             tui-typewriter-advance!
             tui-typewriter-finish!
-            tui-typewriter-done?))
+            tui-typewriter-done?
+
+            ;; For subclasses, such as tui-terminal.
+            tui-typewriter-lines
+            tui-typewriter-first-line
+            tui-typewriter-line-row
+            tui-typewriter-row-line
+            tui-typewriter-line-indent))
 
 ;;; tui-typewriter
 
@@ -146,41 +153,83 @@ values, such as #:text \"Welcome to ROBCO Industries\" #:rate 40."
     [(center) (max 0 (quotient (- width (string-width str)) 2))]
     [else 0]))
 
-(define-method (widget-draw (w <tui-typewriter>) coords)
-  (let* ([pan (widget-panel w)]
+(define-method (tui-typewriter-first-line (w <tui-typewriter>) height)
+  "Return the first line of the text to show in HEIGHT lines: by
+default, the lines up to the one being typed, the last HEIGHT of them
+once it is past the bottom.  A subclass can override this to scroll
+the text in other ways."
+  (max 0 (- (1+ (slot-ref w 'line)) height)))
+
+(define (view w)
+  ;; The lines shown and where: (FIRST LAST TOP), the first and last
+  ;; lines of the text shown, and the row of the content area that
+  ;; FIRST is drawn on.
+  (let* ([coords (widget-content-coords w)]
          [height (coords-get-height coords)]
-         [width (coords-get-width coords)]
-         [lines (slot-ref w 'lines)]
-         [n (vector-length lines)]
+         [n (vector-length (slot-ref w 'lines))]
          [line (slot-ref w 'line)]
-         [column (slot-ref w 'column)]
-         ;; The lines shown: up to the one being typed, the last
-         ;; HEIGHT of them once it is past the bottom.
-         [first (max 0 (- (1+ line) height))]
+         [first (max 0 (min line (tui-typewriter-first-line w height)))]
          ;; Vertical alignment places the whole text, as it will be.
          [top (if (>= n height)
                   0
                   (case (widget-vertical-alignment w)
                     [(bottom) (- height n)]
                     [(center) (quotient (- height n) 2)]
-                    [else 0]))]
+                    [else 0]))])
+    (list first (min line (+ first (- height top) -1)) top)))
+
+(define (tui-typewriter-lines w)
+  "Return the text of the typewriter W as it is wrapped: a vector of
+strings, one for each line, typed or not."
+  (slot-ref w 'lines))
+
+(define (tui-typewriter-line-row w i)
+  "Return the row of the content area of the typewriter W that line I
+of its wrapped text is drawn on, or #f if it is not shown."
+  (let ([v (view w)])
+    (and (<= (car v) i (cadr v))
+         (+ (caddr v) (- i (car v))))))
+
+(define (tui-typewriter-row-line w row)
+  "Return the line of the wrapped text of the typewriter W drawn on
+ROW of its content area, or #f if none is."
+  (let* ([v (view w)]
+         [i (+ (car v) (- row (caddr v)))])
+    (and (<= (car v) i (cadr v)) i)))
+
+(define (tui-typewriter-line-indent w i)
+  "Return the cells before line I of the wrapped text of the typewriter
+W, from its horizontal alignment."
+  (align-offset w (vector-ref (slot-ref w 'lines) i)
+                (coords-get-width (widget-content-coords w))))
+
+(define-method (widget-draw (w <tui-typewriter>) coords)
+  (let* ([pan (widget-panel w)]
+         [height (coords-get-height coords)]
+         [width (coords-get-width coords)]
+         [lines (slot-ref w 'lines)]
+         [line (slot-ref w 'line)]
+         [column (slot-ref w 'column)]
          [y0 (coords-get-start-y coords)]
          [x0 (coords-get-start-x coords)])
-    (unless (or (zero? n) (<= height 0) (<= width 0))
+    (unless (or (zero? (vector-length lines)) (<= height 0) (<= width 0))
       (attr-set! pan (widget-attributes w)
                  (color-indices-get-color-pair-index (widget-text-color w)
                                                      (widget-bg-color w)))
-      (do ([i first (1+ i)]) ((> i line))
-        (let* ([full (vector-ref lines i)]
-               [shown (if (= i line) (substring full 0 column) full)]
-               [x (+ x0 (align-offset w full width))]
-               [y (+ y0 top (- i first))])
-          (addstr pan (string-trim-right-to-width shown (- width (- x x0)))
-                  #:y y #:x x)
-          (when (and (= i line) (slot-ref w 'cursor) (not (slot-ref w 'done)))
-            (let ([cx (+ x (string-width shown))])
-              (when (< cx (+ x0 width))
-                (addstr pan (string (slot-ref w 'cursor)) #:y y #:x cx)))))))))
+      (let* ([v (view w)]
+             [first (car v)]
+             [top (caddr v)])
+        (do ([i first (1+ i)]) ((> i (cadr v)))
+          (let* ([full (vector-ref lines i)]
+                 [shown (if (= i line) (substring full 0 column) full)]
+                 [x (+ x0 (align-offset w full width))]
+                 [y (+ y0 top (- i first))])
+            (addstr pan (string-trim-right-to-width shown (- width (- x x0)))
+                    #:y y #:x x)
+            (when (and (= i line) (slot-ref w 'cursor) (not (slot-ref w 'done)))
+              (let ([cx (+ x (string-width shown))])
+                (when (< cx (+ x0 width))
+                  (addstr pan (string (slot-ref w 'cursor)) #:y y #:x cx))))))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Typing

@@ -1,5 +1,6 @@
 ;; A terminal widget that clicks as each character appears, through
-;; the audio engine of (pip-tui audio).  Needs a running PulseAudio (or
+;; the audio engine of (pip-tui audio): a click rendered by the chiptune
+;; generator, put on the terminal's typing by typeclick-attach!.  Needs a running PulseAudio (or
 ;; PipeWire's PulseAudio) server to be heard; without one it runs
 ;; silently.
 
@@ -35,6 +36,7 @@
 
 (define audio (audio-open))
 (make-click!)
+(typeclick-attach! #:sample 'click #:volume 2)
 
 (define (finalize term)
   (enqueue-symbolic-action 'main-loop-detach term)
@@ -48,20 +50,9 @@
 (action-map-add-action! amap (tui-terminal-action-handler) TT)
 (action-map-add-action! amap (audio-idle-handler) #f)
 
-(define (click-action-activate TT event state)
-  (when (symbolic-event? event)
-    (let ((c (event-get-data event)))
-      (when (eqv? (car c) 'sound-terminal-glyph-new)
-	(effect-play! 'click #:volume 2)
-	#f))))
-
-(action-map-add-action!
- amap
- (action-new "sound-terminal-glyph-new" #t '() click-action-activate #f)
- TT)
-
 (main-loop amap)
 
 (endwin)
+(typeclick-detach!)
 (audio-close)
 (format #t "audio-open said: ~s~%" audio)
