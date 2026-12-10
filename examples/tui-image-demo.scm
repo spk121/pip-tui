@@ -5,7 +5,8 @@
 ;; In the viewer, drag the picture to move it, turn the mouse wheel or
 ;; click [S], [M] or [L] to change its size, and click on it to see
 ;; which pixel of the picture is there.  With the keyboard focus, the
-;; arrows move it and + and - change its size.  q quits.
+;; arrows move it and + and - change its size.  d turns dithering on
+;; and off.  q quits.
 ;;
 ;; The picture is a map drawn here, 640 x 480, with a grid of lettered
 ;; squares, so that a click also names the square.  Give the name of a
@@ -63,6 +64,8 @@
 (define png (and (> (length (command-line)) 1) (cadr (command-line))))
 (define picture (if png (load-png png) (map-image)))
 (define renderings (image-renderings picture))
+(define dithered #f)                    ; made when first asked for
+(define dither? #f)
 
 (define (square x y)
   ;; The grid square of the map at X, Y, such as "B3".
@@ -102,7 +105,7 @@
 
 (define status
   (tui-label-new 0 0 1 1
-                 #:text "Drag the picture, turn the wheel, or click on it.  q quits."
+                 #:text "Drag the picture, turn the wheel, or click on it.  d dithers, q quits."
                  #:border-type 'border-light
                  #:border-color COLOR_INDEX_PIPGREEN4
                  #:horizontal-padding 1
@@ -124,6 +127,18 @@
                (cond
                 [(and (kbd-event? event) (eqv? (event-get-data event) #\q))
                  (enqueue-symbolic-action 'main-loop-break #f)]
+                [(and (kbd-event? event) (eqv? (event-get-data event) #\d))
+                 (set! dither? (not dither?))
+                 (when (and dither? (not dithered))
+                   (set! dithered (image-renderings picture #:dither? #t)))
+                 ;; Same sizes either way, so keep the size and place shown.
+                 (let ([size (tui-image-viewer-size viewer)]
+                       [off (tui-image-viewer-offset viewer)])
+                   (tui-image-viewer-set-renderings! viewer
+                                                     (if dither? dithered renderings))
+                   (tui-image-viewer-set-size! viewer size)
+                   (tui-image-viewer-set-offset! viewer (car off) (cdr off)))
+                 (say! "Dithering ~a." (if dither? "on" "off"))]
                 [(symbolic-event? event)
                  (let ([data (event-get-data event)])
                    (case (car data)
