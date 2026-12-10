@@ -72,7 +72,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 
 | Example | Shows |
 | ------- | ----- |
-| `pip-boy-demo.scm` | A Pip-Boy-style app: notebook pages of menus, labels, progress bars, buttons, dialogs, a text entry and a text area, a status line, a menubar, and a form for the dweller's name; with a sound server, tabs clunk, buttons blip and click, and the radio plays chiptune stations with static between them |
+| `pip-boy-demo.scm` | A Pip-Boy-style app: notebook pages of menus, labels, progress bars, buttons, dialogs, a text entry and a text area, a status line, a menubar, and a form for the resident's name; with a sound server, tabs clunk, buttons blip and click, and the radio plays chiptune stations with static between them |
 | `tui-focus-demo.scm` | Two terminals and a menubar: Tab / Shift-Tab focus, resizing |
 | `tui-label-demo.scm` | Labels and a progress bar |
 | `tui-progress-bar-demo.scm` | Animated progress bars |
@@ -120,7 +120,7 @@ action map run by `main-loop`:
   (tui-label-new 1 2 5 34
                  #:border-type 'border-light
                  #:horizontal-padding 1
-                 #:text "Welcome back, Vault Dweller."))
+                 #:text "Welcome back, resident."))
 
 (define menubar
   (tui-menubar-new 7 2 3 34

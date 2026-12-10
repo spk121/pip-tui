@@ -3,9 +3,9 @@
 ;;; A chiptune song file is a list of actions for the chiptune
 ;;; generator.  It is read as data, never run:
 ;;;
-;;;   ;; Vault march, for pip-tui
+;;;   ;; Shelter march, for pip-tui
 ;;;   (chiptune-song
-;;;     (title "Vault march")
+;;;     (title "Shelter march")
 ;;;     (length 2)
 ;;;     (note 0 0 #:pitch c4 #:sustain 0.3)
 ;;;     (note 1 0.5 #:pitch e4 #:wave sine)

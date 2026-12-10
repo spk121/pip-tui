@@ -42,7 +42,7 @@
 
 (define buttons
   (list (make-button 0 "Locked door")
-        (make-button 1 "Holotape")
+        (make-button 1 "Data tape")
         (make-button 2 "Terminal")))
 
 (define dialogs
@@ -54,7 +54,7 @@
                         #:border-type 'border-double
                         #:horizontal-padding 2)
         (tui-dialog-new 0 0 1 1
-                        '("You found a holotape: \"Recipe for Nuka-Cola Quantum\"."
+                        '("You found a data tape: \"Recipe for Fizz-Cola Quasar\"."
                           "It has been added to your inventory.")
                         #:buttons '("OK")
                         #:layout (tui-dialog-centered 10 36)

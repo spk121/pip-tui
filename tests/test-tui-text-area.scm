@@ -39,19 +39,19 @@
 ;; Drawing
 
 (with-test-screen (10 30)
-  (let ([a (tui-text-area-new 0 0 8 24 #:text "Day 1.\nThe vault door opened."
+  (let ([a (tui-text-area-new 0 0 8 24 #:text "Day 1.\nThe hatch door opened."
                               #:border-type 'border-light)])
     (test-equal "the text, a blank line, and the buttons"
       '("┌──────────────────────┐"
         "│Day 1.                │"
-        "│The vault door opened.│"
+        "│The hatch door opened.│"
         "│                      │"
         "│                      │"
         "│                      │"
         "│  [ OK ]  [ Cancel ]  │"
         "└──────────────────────┘")
       (region 0 0 8 24))
-    (test-equal "the lines" '("Day 1." "The vault door opened.") (tui-text-area-lines a))
+    (test-equal "the lines" '("Day 1." "The hatch door opened.") (tui-text-area-lines a))
     (test-equal "the cursor starts at the start" '(0 0) (tui-text-area-cursor a))))
 
 (with-test-screen (10 30)

@@ -2,9 +2,9 @@
 ;; chosen with the tabs at the top, a status line of progress bars and
 ;; a menubar at the bottom.
 ;;
-;;   STATUS  the dweller's condition, in a description menu, and a
+;;   STATUS  the resident's condition, in a description menu, and a
 ;;           figure in a label
-;;   ITEMS   an info menu of what the dweller carries; Enter on an
+;;   ITEMS   an info menu of what the resident carries; Enter on an
 ;;           item asks, in a dialog, whether to use it
 ;;   LOG     an alphabetical list menu of log entries, each shown in a
 ;;           label when the cursor is on it
@@ -18,7 +18,7 @@
 ;; buttons blip under the pointer and click when pressed.  Tab and Shift-Tab
 ;; move the keyboard focus between the widgets of the page.
 ;;
-;;   n  fill in the dweller's name and number in a form
+;;   n  fill in the resident's name and number in a form
 ;;   q  quit
 ;;
 ;; Run it in a terminal of at least 80 columns and 24 lines.
@@ -66,10 +66,10 @@
 (buttonclick-attach!)
 (radio-set-static! #t)
 
-;;; The state of the dweller.
+;;; The state of the resident.
 
-(define dweller-name "Unregistered")
-(define dweller-number 54)
+(define resident-name "Unregistered")
+(define resident-number 54)
 (define hp 72)
 (define max-hp 115)
 (define ap 64)
@@ -102,15 +102,15 @@
 ;;; STATUS
 
 (define (condition-entries)
-  `(("Name" . ,dweller-name)
-    ("Number" . ,(number->string dweller-number))
+  `(("Name" . ,resident-name)
+    ("Number" . ,(number->string resident-number))
     ("Health" . ,(format #f "~a/~a" hp max-hp))
     ("Action points" . ,(format #f "~a/~a" ap max-ap))
     ("Radiation" . "12 rads")
     ("Hunger" . "Peckish")
     ("Thirst" . "Quenched")
     ("Fatigue" . "Rested")
-    ("Caps" "312" #:disabled #t)))
+    ("Scrip" "312" #:disabled #t)))
 
 (define condition
   (apply tui-description-menu-new 0 0 1 1 (condition-entries)
@@ -134,9 +134,9 @@
   (apply tui-info-menu-new 0 0 1 1
          '(("Med-kit" . "Restores 30 health.  Sealed in foil, and only a little past its date.")
            ("Ration bar" . "Restores 10 action points.  Tastes of cardboard and optimism.")
-           ("Water flask" . "Clean water from the vault's own purifier.")
+           ("Water flask" . "Clean water from the shelter's own purifier.")
            ("Geiger counter" . "Clicks faster near radiation.  It has never been calibrated.")
-           ("Fuse, 30 amp" . "A spare for the vault's lighting.")
+           ("Fuse, 30 amp" . "A spare for the shelter's lighting.")
            ("Broken radio" "Missing its tuning knob." #:disabled #t))
          #:layout (in-page (lambda (y x h w) (list (+ y 1) (+ x 1) (- h 2) (- w 2))))
          framed))
@@ -160,8 +160,8 @@
 ;;; LOG
 
 (define log-texts
-  '(("Day 1" . "The vault door opened for the first time in two hundred years.  The air outside smells of rust and rain.")
-    ("The water purifier" . "The purifier needs a new filter.  The overseer says the last spare went to the hydroponics deck.")
+  '(("Day 1" . "The shelter door opened for the first time in two hundred years.  The air outside smells of rust and rain.")
+    ("The water purifier" . "The purifier needs a new filter.  The warden says the last spare went to the hydroponics deck.")
     ("A signal" . "A faint broadcast repeats every hour on the old emergency band.  Nobody knows who is sending it.")
     ("Inventory" . "Supplies for thirty days, if nobody eats the ration bars.")
     ("Locked door" . "The door at the end of the east corridor will not open.  Its terminal asks for a password.")))
@@ -203,8 +203,8 @@
             (loop (cdr notes) (+ at len)))))))
 
 (define radio-stations
-  `(("Vault 54 Announcements"
-     . ,(make-station "Vault 54 Announcements"
+  `(("Shelter 54 Announcements"
+     . ,(make-station "Shelter 54 Announcements"
                       (list (melody '((c5 1) (e5 1) (g5 1) (c6 3) (#f 10))
                                     #:wave 'sine))
                       #:mode 'live))
@@ -226,7 +226,7 @@
 
 (define stations
   (apply tui-list-menu-new 0 0 1 1
-         '("Vault 54 Announcements" "Classical Hour" "Emergency Band"
+         '("Shelter 54 Announcements" "Classical Hour" "Emergency Band"
            ("Military Frequency" #:disabled #t))
          #:layout (in-page (lambda (y x h w)
                              (list (+ y 1) (+ x 1) 8 (- (half w) 1))))
@@ -360,18 +360,18 @@
   ;; The form takes over the keyboard until it is submitted or
   ;; cancelled, then gives it back.
   (let ([answers (tui-form-run
-                  `((name "Name" 20 #:default ,(if (string=? dweller-name "Unregistered")
-                                                   "" dweller-name))
-                    (number "Number" 3 #:default ,(number->string dweller-number)
+                  `((name "Name" 20 #:default ,(if (string=? resident-name "Unregistered")
+                                                   "" resident-name))
+                    (number "Number" 3 #:default ,(number->string resident-number)
                             #:type (TYPE_INTEGER 0 1 999)))
                   #:title "Registration")])
     (when answers
       (let ([name (assq-ref answers 'name)])
         (unless (string-null? name)
-          (set! dweller-name name)))
-      (set! dweller-number (string->number (assq-ref answers 'number)))
+          (set! resident-name name)))
+      (set! resident-number (string->number (assq-ref answers 'number)))
       (refresh-condition!)
-      (tell! (format #f "Welcome, ~a of Vault ~a." dweller-name dweller-number)))))
+      (tell! (format #f "Welcome, ~a of Shelter ~a." resident-name resident-number)))))
 
 ;; The radio's signal meter moves about while a station plays.
 (define last-tick 0)

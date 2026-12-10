@@ -28,7 +28,7 @@
 			      #:border-type 'border-block
 			      #:ellipsize #t
 			      #:vertical-alignment 'center
-			      #:text "Radiation\n\nTwo centuries after the advent of nuclear war, radiation is still a very real danger in the Commonwealth.\n\nThe amount of rads you've accumulated is displayed in red in your HP bar."
+			      #:text "Radiation\n\nTwo centuries after the war, the ruins are still hot.  Stay away from glowing puddles.\n\nA Geiger counter clicks faster as the dose climbs, and the dose shows in red beside your health."
 			      ))
 (curs-set 0)
 

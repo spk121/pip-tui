@@ -28,10 +28,10 @@
 (define stats
   (tui-description-menu-new
    0 0 1 1
-   '(("Strength" . "5") ("Perception" . "7") ("Endurance" . "4")
-     ("Charisma" . "6") ("Intelligence" . "9") ("Agility" . "5")
-     ("Luck" . "3") ("Hit points" . "345/368") ("Action points" . "110/110")
-     ("Caps" "1,024" #:disabled #t))
+   '(("Strength" . "5") ("Resilience" . "7") ("Toughness" . "4")
+     ("Presence" . "6") ("Intelligence" . "9") ("Finesse" . "5")
+     ("Grit" . "3") ("Hit points" . "345/368") ("Action points" . "110/110")
+     ("Scrip" "1,024" #:disabled #t))
    #:layout (lambda (lines cols) (list 0 0 (- lines 4) (quotient cols 3)))
    #:border-type 'border-light
    #:horizontal-padding 1
@@ -42,14 +42,14 @@
 (define aid
   (tui-info-menu-new
    0 0 1 1
-   '(("Stimpak" . "Restores a small amount of health over time.  The most common medicine in the wasteland.")
-     ("RadAway" . "Flushes radiation from the body.")
-     ("Rad-X" . "Raises radiation resistance for a few minutes.")
-     ("Jet" . "")
-     ("Mentats" . "Raises Intelligence and Perception for a while.  There is some risk of addiction, and of a bad headache afterwards, and the effect is not as strong as the advertisements say.")
-     ("Med-X" . "A painkiller.  Raises damage resistance.")
+   '(("Syrette" . "Restores a small amount of health over time.  The most common medicine in the wasteland.")
+     ("RadFlush" . "Flushes radiation from the body.")
+     ("Iodex" . "Raises radiation resistance for a few minutes.")
+     ("Joy" . "")
+     ("Mindrex" . "Raises Intelligence and Resilience for a while.  There is some risk of addiction, and of a bad headache afterwards, and the effect is not as strong as the advertisements say.")
+     ("Dolax" . "A painkiller.  Raises damage resistance.")
      ("Purified Water" . "Wet, and free of radiation.")
-     ("Nuka-Cola" . "The most popular soft drink before the war.  Slightly radioactive."))
+     ("Fizz-Cola" . "The most popular soft drink before the war.  Slightly radioactive."))
    #:layout (lambda (lines cols)
               (list 0 (quotient cols 3) (- lines 4) (- cols (quotient cols 3))))
    #:alphabetical? #t
