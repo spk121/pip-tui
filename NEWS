@@ -122,7 +122,7 @@ pip-tui NEWS                                              -*- outline -*-
   three chiptune stations, with static as it is tuned, at the volume
   its buttons set.
 
-* Version 0.1.2 (end of Phase 3; not an official release)
+* Version 0.1.2 (not an official release)
 
 - tui-list-menu-update-entries! replaces a list menu's entries as new
   contents of the same list: the cursor stays on its entry, matched by
@@ -139,7 +139,7 @@ pip-tui NEWS                                              -*- outline -*-
   gpsd-fix returns its latest report of time, position and velocity
   as an association list.  See examples/gpsd-demo.scm.
 
-* Version 0.1.1 (end of Phase 2; not an official release)
+* Version 0.1.1 (not an official release)
 
 - The widgets now need guile-ncurses 3.2 or later.
 - New demos: examples/pip-boy-demo.scm, a Pip-Boy-style app that uses
@@ -192,7 +192,7 @@ pip-tui NEWS                                              -*- outline -*-
   when the extension is missing.  `make media' now means the PNG
   extension, plus audio.
 
-* Version 0.1.0 (end of Phase 1; not an official release)
+* Version 0.1.0 (not an official release)
 
 ** Build and platform
 

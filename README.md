@@ -1,9 +1,8 @@
 # pip-tui
 
 This project is pre-alpha: the API will change and it is not ready for
-use in other programs. Version 0.1.2 marks the end of Phase 3 of
-[PLAN.md](PLAN.md), the support libraries for GPS position and
-database queries; see [NEWS](NEWS) for what changed.
+use in other programs. See [NEWS](NEWS) for what changed, and
+[PLAN.md](PLAN.md) for the plan it follows.
 
 This project is some widgets for a text user interface inspired by the
 fictional computer from the Fallout video games, and a basic
