@@ -298,9 +298,21 @@
 	COLOR_INDEX_PIPLIGHTGREEN1	; pip green index 9
 	COLOR_INDEX_WHITE))		; pip green index 10
 
+(define (color-index? x)
+  (and (exact-integer? x) (<= 0 x 255)))
+
+(define (check-color-index who x)
+  (check-type who exact-integer? x "an exact integer")
+  (check-range who color-index? x "a colour index from 0 to 255"))
+
+(define (check-green-level who x)
+  (check-type who exact-integer? x "an exact integer")
+  (check-range who (lambda (x) (<= 0 x 10)) x "a pip green level from 0 to 10"))
+
 (define (pip-green-level->color-index c)
   "Converts a pip green level (zero to ten)
 to an xterm color number"
+  (check-green-level "pip-green-level->color-index" c)
   (list-ref PIP_GREEN_INDEX_COLOR_INDICES c))
 
 
@@ -362,6 +374,13 @@ less that about 2.3 looks like the same color."
   "Given a list of color indices into the xterm palette
 and an R G B color, it returns the color index in the list
 that most closely matches R G B."
+  (check-type "palette-match" list? list-of-indices "a list")
+  (for-each (lambda (i) (check-color-index "palette-match" i)) list-of-indices)
+  (for-each (lambda (c)
+              (check-type "palette-match" real? c "a real number")
+              (check-range "palette-match" (lambda (c) (<= 0 c 255)) c
+                           "from 0 to 255"))
+            (list R G B))
   (let ((best
 	  (fold
 	   (lambda (idx prev)
@@ -381,6 +400,7 @@ that most closely matches R G B."
 
 (define (color-index-get-brightness idx)
   "Returns an intensity between 0.0 (black) and 1.0 (white)"
+  (check-color-index "color-index-get-brightness" idx)
   (rgb-to-brightness (cadr (list-ref *xterm-colors* idx))))
 
 (define (pip-green-level-get-brightness i)
@@ -439,6 +459,8 @@ level from 0 to 10: the brightest level no brighter than B, or 0."
 the color pair index associated with this pair.  The pair is made the
 first time it is asked for.  When ncurses can make no more pairs, it
 returns the pair already made whose colours are nearest."
+  (check-color-index "color-indices-get-color-pair-index" fg-color-index)
+  (check-color-index "color-indices-get-color-pair-index" bg-color-index)
   (let ((key (+ fg-color-index (* 256 bg-color-index))))
     (or (hashv-ref *color-pairs* key)
         (let ((pair (if (and (< *next-avail-color-pair* (color-pairs))
@@ -465,6 +487,8 @@ ncurses screen, so call this after making a new screen with newterm."
 (define (pip-green-levels-get-color-pair-index fg bg)
   "Given foreground and background pip green levels, it returns
 the color pair index associated with this pair of green levels."
+  (check-green-level "pip-green-levels-get-color-pair-index" fg)
+  (check-green-level "pip-green-levels-get-color-pair-index" bg)
   (color-indices-get-color-pair-index
    (pip-green-level->color-index fg)
    (pip-green-level->color-index bg)))

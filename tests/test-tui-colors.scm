@@ -60,4 +60,16 @@
 (test-equal "a level's own brightness is that level" 5
   (pip-green-level-from-brightness (pip-green-level-get-brightness 5)))
 
+(define (colors-error-key thunk)
+  (catch #t (lambda () (thunk) 'no-error) (lambda (key . args) key)))
+
+(test-equal "a colour index past 255 is out of range" 'out-of-range
+  (colors-error-key (lambda () (color-indices-get-color-pair-index 256 0))))
+(test-equal "so is a negative one" 'out-of-range
+  (colors-error-key (lambda () (color-indices-get-color-pair-index 0 -1))))
+(test-equal "a pip green level past 10 is out of range" 'out-of-range
+  (colors-error-key (lambda () (pip-green-level->color-index 11))))
+(test-equal "palette-match takes colour indices" 'out-of-range
+  (colors-error-key (lambda () (palette-match '(1 300) 0 0 0))))
+
 (test-end "tui-colors")
