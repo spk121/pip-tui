@@ -168,7 +168,7 @@ once, leaving out the steps of fades."
     (test-equal "resume stations go on round" 0 (car (station-place a)))
     (radio-off! #:fade 0)
     (test-eq "radio-off!" #f (radio-station))
-    (test-equal "keeps the place" 0 (car (station-place a)))))
+    (test-equal "keeps the place" 0 (car (station-place a))))
 
   ;; Static before a station.
   (test-equal "there is no static at first" #f (radio-static))
@@ -222,7 +222,7 @@ once, leaving out the steps of fades."
     (test-equal "a live station is joined after the static"
       '(0.0625 0.5 0.25) (levels 5400)))
   (radio-set-static! #f)
-  (fresh!)
+  (fresh!))
 
 (if (audio-available?)
     (run-tests)
