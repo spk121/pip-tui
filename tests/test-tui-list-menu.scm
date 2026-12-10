@@ -279,6 +279,15 @@
     (test-equal "Tab moves the focus" m2 (action-map-get-focus amap))
     (test-equal "unfocused highlight colour"
       (list bg COLOR_INDEX_PIPGREEN4) (screen-colors 1 0))
+    (tui-list-menu-set-unfocused-highlight-color! m1 #f)
+    (test-equal "unfocused highlight colour can be reset" #f
+      (tui-list-menu-unfocused-highlight-color m1))
+    (test-equal "reset unfocused highlight uses text colour"
+      (list bg fg) (screen-colors 1 0))
+    (test-error "invalid unfocused highlight colour is refused" #t
+      (tui-list-menu-set-unfocused-highlight-color! m1 256))
+    (test-equal "invalid unfocused highlight colour is not kept" #f
+      (tui-list-menu-unfocused-highlight-color m1))
     (press amap KEY_DOWN)
     (test-equal "keys now go to the other menu" '(1 1)
       (list (tui-list-menu-current m1) (tui-list-menu-current m2)))))
@@ -371,5 +380,21 @@
 
 (test-locale-order "sv_SE.UTF-8" '("apple" "Apple" "banana" "olive" "zebra" "öl"))
 (test-locale-order "de_DE.UTF-8" '("apple" "Apple" "banana" "öl" "olive" "zebra"))
+
+(with-test-screen (12 40)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [M (tui-list-menu-new 0 0 5 20 '("A" "B" "C"))])
+    (test-eq "entry 1.0 is no entry" #f (tui-list-menu-index M 1.0))
+    (test-equal "so removing it is out of range" 'out-of-range
+      (key (lambda () (tui-list-menu-remove! M 1.0))))
+    (test-equal "and the entries are kept" '("A" "B" "C") (tui-list-menu-labels M))
+    (test-equal "an index to insert at is an integer" 'wrong-type-arg
+      (key (lambda () (tui-list-menu-insert! M "D" 1.5))))
+    (test-equal "the scroll step is positive" 'wrong-type-arg
+      (key (lambda () (tui-list-menu-set-scroll-step! M 0))))
+    (test-equal "the entries are a list" 'wrong-type-arg
+      (key (lambda () (tui-list-menu-set-entries! M "ABC"))))))
 
 (test-end "tui-list-menu")

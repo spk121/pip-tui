@@ -2,6 +2,7 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (pip-tui string-lib)
+  #:use-module (pip-tui typecheck)
   #:export (
             hotspot?
             hotspot-new
@@ -20,7 +21,7 @@
 ;; more than one line, it wraps around in a text-like fashion.
 
 (define-record-type <hotspot>
-  (hotspot-new start-y                  ; line #
+  (%hotspot-new start-y                  ; line #
                start-x                  ; cell #
                start-i                  ; codepoint #
                end-y
@@ -36,9 +37,32 @@
   (end-i hotspot-get-end-i hotspot-set-end-i!)
   (text hotspot-get-text hotspot-set-text!))
 
+(define (hotspot-new start-y start-x start-i end-y end-x end-i text)
+  "Returns a hotspot from line START-Y, cell START-X and codepoint
+START-I to line END-Y, cell END-X and codepoint END-I, of TEXT, a list
+of strings.  The places are exact integers, 0 or more, and the end is
+not before the start."
+  (for-each (lambda (n)
+              (check-type "hotspot-new" exact-non-negative-integer? n
+                          "an exact integer, 0 or more"))
+            (list start-y start-x start-i end-y end-x end-i))
+  (check-range "hotspot-new" (lambda (y) (>= y start-y)) end-y
+               "a line at or after the start")
+  (when (= start-y end-y)
+    (check-range "hotspot-new" (lambda (x) (>= x start-x)) end-x
+                 "a cell at or after the start")
+    (check-range "hotspot-new" (lambda (i) (>= i start-i)) end-i
+                 "a codepoint at or after the start"))
+  (check-type "hotspot-new" (lambda (t) (and (list? t) (every string? t))) text
+              "a list of strings")
+  (%hotspot-new start-y start-x start-i end-y end-x end-i text))
+
 (define (in-hotspot? hotspot y x)
   "Checks to see if the position y,x is clickable location in a
 hotspot."
+  (check-type "in-hotspot?" hotspot? hotspot "a hotspot")
+  (check-type "in-hotspot?" exact-integer? y "an exact integer")
+  (check-type "in-hotspot?" exact-integer? x "an exact integer")
   (let ((start-x (hotspot-get-start-x hotspot))
         (start-y (hotspot-get-start-y hotspot))
         (end-x (hotspot-get-end-x hotspot))
@@ -69,6 +93,9 @@ START-INDEX END-LINE END-INDEX, this creates a new <hotspot>."
 (define (hotspots-from-string-list strlist)
   "Returns a list of hotspots found in a list of strings.  Hotspots
 are denoted in strings as text enclosed in bracket pairs."
+  (check-type "hotspots-from-string-list"
+              (lambda (l) (and (list? l) (every string? l))) strlist
+              "a list of strings")
   (map
    (lambda (brace-pairs-list)
      (hotspot-new-from-brace-pairs strlist brace-pairs-list))

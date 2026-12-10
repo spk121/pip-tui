@@ -39,6 +39,7 @@
   #:use-module (pip-tui pip-colors)
   #:use-module (pip-tui tui-action)
   #:use-module (pip-tui tui-widget)
+  #:use-module (pip-tui typecheck)
   #:export (<tui-button>
             tui-button?
             tui-button-new
@@ -65,6 +66,13 @@
 (define (tui-button? x)
   (is-a? x <tui-button>))
 
+(define (check-label who label)
+  (check-type who string? label "a string"))
+
+(define-method (initialize (B <tui-button>) initargs)
+  (check-label "tui-button-new" (get-keyword #:label initargs "OK"))
+  (next-method))
+
 (define (tui-button-new y x height width label . properties)
   "Create a button of HEIGHT lines and WIDTH columns with its top-left
 corner at line Y, column X, showing LABEL.  PROPERTIES are keywords and
@@ -72,7 +80,8 @@ values, such as #:border-type 'border-light."
   (apply make <tui-button> #:y y #:x x #:height height #:width width
          #:label label properties))
 
-(define-widget-property label tui-button-label tui-button-set-label!)
+(define-widget-property label tui-button-label tui-button-set-label!
+  check-label)
 
 (define (tui-button-hover? B)
   "Return #t if the mouse pointer is over the button B."

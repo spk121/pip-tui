@@ -207,6 +207,10 @@ the clock, and return the levels heard, each once, leaving out fades."
       (test-equal "and the rest at its end" 0.0 (ct-left bv 14000)))
     (test-error "a song with a bad action is an error" #t
       (load-chiptune-song (ct-file "bad.chip" "(chiptune-song (note 9 0))")))
+    (test-equal "a negative length is an error in the song" 'misc-error
+      (catch #t
+        (lambda () (load-chiptune-song (ct-file "neglen.chip" "(chiptune-song (length -1))")))
+        (lambda (key . args) key)))
     (test-error "as is a file that is not a song" #t
       (load-chiptune-song (ct-file "notsong.chip" "(hello)"))))
 
@@ -235,7 +239,7 @@ the clock, and return the levels heard, each once, leaving out fades."
 (for-each (lambda (f)
             (let ((p (string-append ct-dir "/" f)))
               (when (file-exists? p) (delete-file p))))
-          '("march.chip" "x.txt" "bad.chip" "notsong.chip" "a.chip" "b.chip"))
+          '("march.chip" "x.txt" "bad.chip" "notsong.chip" "a.chip" "b.chip" "neglen.chip"))
 (rmdir ct-dir)
 
 (test-end "chiptune")

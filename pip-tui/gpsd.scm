@@ -43,6 +43,7 @@
   #:use-module (ice-9 match)
   #:use-module (ice-9 threads)
   #:use-module (srfi srfi-1)
+  #:use-module (pip-tui typecheck)
   #:export (gpsd-available?
             gpsd-fix
             gpsd-default-host
@@ -284,6 +285,13 @@
     (lambda () (display str sock) (force-output sock) #t)
     (lambda args #f)))
 
+(define (check-gpsd-args who host port timeout)
+  (check-type who string? host "a string")
+  (check-type who exact-integer? port "an exact integer")
+  (check-range who (lambda (p) (<= 1 p 65535)) port "a port from 1 to 65535")
+  (check-type who real? timeout "a real number")
+  (check-range who non-negative-real? timeout "0 or more"))
+
 (define (call-with-gpsd host port timeout proc)
   ;; Call (PROC SOCK DEADLINE VERSION) on a connection to gpsd, where
   ;; VERSION is gpsd's greeting, and close it afterwards.  Return #f if
@@ -304,6 +312,7 @@
                           (timeout 1))
   "Return gpsd's version, as a string such as \"3.25\", if gpsd answers
 at HOST and PORT within TIMEOUT seconds, or #f."
+  (check-gpsd-args "gpsd-available?" host port timeout)
   (call-with-gpsd host port timeout
                   (lambda (sock deadline version)
                     (let ((release (assq-ref version 'release)))
@@ -336,6 +345,7 @@ at HOST and PORT within TIMEOUT seconds, or #f."
 the last fix, as an association list such as ((mode . 3) (lat . 48.1)
 ...).  Return #f if no gpsd answers at HOST and PORT, or if it has no
 receiver or no report within TIMEOUT seconds."
+  (check-gpsd-args "gpsd-fix" host port timeout)
   (call-with-gpsd
    host port timeout
    (lambda (sock deadline version)

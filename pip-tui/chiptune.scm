@@ -34,6 +34,7 @@
   #:use-module (ice-9 match)
   #:use-module (ice-9 rdelim)
   #:use-module (pip-tui audio)
+  #:use-module (pip-tui typecheck)
   #:export (load-chiptune-song
             read-chiptune-song
             chiptune-song-file?
@@ -48,9 +49,17 @@
 (define (song-error fmt . args)
   (scm-error 'misc-error "read-chiptune-song" fmt args #f))
 
+(define (error-message key args)
+  ;; The message of an error thrown with KEY and ARGS, as by scm-error.
+  (match args
+    ((subr (? string? fmt) (? list? fmt-args) . rest)
+     (apply format #f fmt fmt-args))
+    (_ (format #f "~A" key))))
+
 (define (read-chiptune-song port)
   "Read a chiptune song from PORT, and return it as a tune that has an
 end."
+  (check-type "read-chiptune-song" input-port? port "an input port")
   (let ((song (read port))
         (tune (make-tune)))
     (match song
@@ -62,15 +71,14 @@ end."
               (catch #t
                 (lambda ()
                   (apply tune-note! tune voice (+ offset time) keys))
-                (lambda (key subr fmt args . rest)
-                  (song-error "~S: ~A" action
-                              (if (string? fmt) (apply format #f fmt args) key)))))
+                (lambda (key . args)
+                  (song-error "~S: ~A" action (error-message key args)))))
              (('repeat (? exact-integer? count) (? real? every) . body)
               (do ((i 0 (1+ i))) ((>= i count))
                 (for-each (lambda (a) (do-action a (+ offset (* i every)))) body)))
              (('title (? string? title))
               (hashq-set! titles tune title))
-             (('length (? real? seconds))
+             (('length (? non-negative-real? seconds))
               (set! length seconds))
              (_ (song-error "not an action: ~S" action))))
          (for-each (lambda (a) (do-action a 0)) actions)
@@ -83,6 +91,7 @@ end."
 (define (load-chiptune-song path)
   "Load the chiptune song file PATH, and return it as a tune that has an
 end."
+  (check-type "load-chiptune-song" string? path "a string")
   (catch 'misc-error
     (lambda ()
       (call-with-input-file path read-chiptune-song))

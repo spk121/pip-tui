@@ -2,6 +2,7 @@
   #:use-module (srfi srfi-1)
   #:use-module (ncurses curses)
   #:use-module (pip-tui pip-color-names)
+  #:use-module (pip-tui typecheck)
   #:export (
 	    *xterm-colors*
 	    pip-green-level->color-index
@@ -297,9 +298,21 @@
 	COLOR_INDEX_PIPLIGHTGREEN1	; pip green index 9
 	COLOR_INDEX_WHITE))		; pip green index 10
 
+(define (color-index? x)
+  (and (exact-integer? x) (<= 0 x 255)))
+
+(define (check-color-index who x)
+  (check-type who exact-integer? x "an exact integer")
+  (check-range who color-index? x "a colour index from 0 to 255"))
+
+(define (check-green-level who x)
+  (check-type who exact-integer? x "an exact integer")
+  (check-range who (lambda (x) (<= 0 x 10)) x "a pip green level from 0 to 10"))
+
 (define (pip-green-level->color-index c)
   "Converts a pip green level (zero to ten)
 to an xterm color number"
+  (check-green-level "pip-green-level->color-index" c)
   (list-ref PIP_GREEN_INDEX_COLOR_INDICES c))
 
 
@@ -330,22 +343,23 @@ to an xterm color number"
      (+ (* R 0.2126) (* G 0.7152) (* B 0.0722))
      (+ (* R 0.0193) (* G 0.1192) (* B 0.9505)))))
 
+(define (lab-f t)
+  ;; CIELAB's f, as CIE 15 defines it: a cube root, and below
+  ;; (6/29)^3 the straight line that meets it there with the same
+  ;; slope, so that f is smooth and f(0) = 4/29, which makes black L* 0.
+  (if (> t 216/24389)
+      (expt t 1/3)
+      (/ (+ (* 24389/27 t) 16) 116)))
+
 (define (xyz-to-lab cX cY cZ)
-  "Converts from one color space to another"
-  (let ((ref_Y 100.0)
-	(ref_Z 108.883)
-	(ref_X 95.047))
-    (let ((Y (/ cY ref_Y))
-	  (Z (/ cZ ref_Z))
-	  (X (/ cX ref_X)))
-      (define (transform1 a)
-	(if (> a 0.008856)
-	    (expt a (/ 1 3))
-	    (+ (* a 7.787) 0.00886)))
-      (list
-       (- (* 116 (transform1 Y)) 16)
-       (* 500 (- (transform1 X) (transform1 Y)))
-       (* 200 (- (transform1 Y) (transform1 Z)))))))
+  "Convert CIE XYZ, with Y from 0 to 100, to CIELAB (L* a* b*), with the
+D65 white point."
+  (let ((fx (lab-f (/ cX 95.047)))
+        (fy (lab-f (/ cY 100.0)))
+        (fz (lab-f (/ cZ 108.883))))
+    (list (- (* 116 fy) 16)
+          (* 500 (- fx fy))
+          (* 200 (- fy fz)))))
 
 (define (color-distance R1 G1 B1 R2 G2 B2)
  "Computes a metric of how similar two colors are. Anything
@@ -361,6 +375,13 @@ less that about 2.3 looks like the same color."
   "Given a list of color indices into the xterm palette
 and an R G B color, it returns the color index in the list
 that most closely matches R G B."
+  (check-type "palette-match" list? list-of-indices "a list")
+  (for-each (lambda (i) (check-color-index "palette-match" i)) list-of-indices)
+  (for-each (lambda (c)
+              (check-type "palette-match" real? c "a real number")
+              (check-range "palette-match" (lambda (c) (<= 0 c 255)) c
+                           "from 0 to 255"))
+            (list R G B))
   (let ((best
 	  (fold
 	   (lambda (idx prev)
@@ -380,6 +401,7 @@ that most closely matches R G B."
 
 (define (color-index-get-brightness idx)
   "Returns an intensity between 0.0 (black) and 1.0 (white)"
+  (check-color-index "color-index-get-brightness" idx)
   (rgb-to-brightness (cadr (list-ref *xterm-colors* idx))))
 
 (define (pip-green-level-get-brightness i)
@@ -389,11 +411,12 @@ that most closely matches R G B."
 
 (define (pip-green-level-from-brightness B)
   "Converts a brightness level between 0.0 and 1.0 to a pip green
-level from 0 to 10"
-  (let loop ((i 0))
-    (if (>= B (pip-green-level-get-brightness i))
+level from 0 to 10: the brightest level no brighter than B, or 0."
+  (check-type "pip-green-level-from-brightness" real? B "a real number")
+  (let loop ((i 1))
+    (if (and (<= i 10) (>= B (pip-green-level-get-brightness i)))
 	(loop (1+ i))
-	i)))
+	(1- i))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; COLOR PAIR MANAGER
@@ -437,6 +460,8 @@ level from 0 to 10"
 the color pair index associated with this pair.  The pair is made the
 first time it is asked for.  When ncurses can make no more pairs, it
 returns the pair already made whose colours are nearest."
+  (check-color-index "color-indices-get-color-pair-index" fg-color-index)
+  (check-color-index "color-indices-get-color-pair-index" bg-color-index)
   (let ((key (+ fg-color-index (* 256 bg-color-index))))
     (or (hashv-ref *color-pairs* key)
         (let ((pair (if (and (< *next-avail-color-pair* (color-pairs))
@@ -463,6 +488,8 @@ ncurses screen, so call this after making a new screen with newterm."
 (define (pip-green-levels-get-color-pair-index fg bg)
   "Given foreground and background pip green levels, it returns
 the color pair index associated with this pair of green levels."
+  (check-green-level "pip-green-levels-get-color-pair-index" fg)
+  (check-green-level "pip-green-levels-get-color-pair-index" bg)
   (color-indices-get-color-pair-index
    (pip-green-level->color-index fg)
    (pip-green-level->color-index bg)))

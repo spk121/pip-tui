@@ -46,4 +46,46 @@
                   (list i (cadr e) theirs))))
          *xterm-colors*))))
 
+;; %color-distance checks its arguments.
+(let ((distance (@@ (pip-tui pip-colors) %color-distance)))
+  (test-assert "%color-distance of a colour to itself is 0"
+    (< (distance 10 20 30 10 20 30) 1e-9))
+  (test-error "a component is a number" #t (distance 'r 0 0 0 0 0))
+  (test-error "from 0" #t (distance 0 0 0 0 -1 0))
+  (test-error "to 255" #t (distance 0 0 0 0 0 256))
+  (test-error "and not NaN" #t (distance +nan.0 0 0 0 0 0)))
+
+(test-equal "black is pip green level 0" 0 (pip-green-level-from-brightness 0))
+(test-equal "white is level 10" 10 (pip-green-level-from-brightness 1.0))
+(test-equal "a level's own brightness is that level" 5
+  (pip-green-level-from-brightness (pip-green-level-get-brightness 5)))
+
+(define (colors-error-key thunk)
+  (catch #t (lambda () (thunk) 'no-error) (lambda (key . args) key)))
+
+(test-equal "a colour index past 255 is out of range" 'out-of-range
+  (colors-error-key (lambda () (color-indices-get-color-pair-index 256 0))))
+(test-equal "so is a negative one" 'out-of-range
+  (colors-error-key (lambda () (color-indices-get-color-pair-index 0 -1))))
+(test-equal "a pip green level past 10 is out of range" 'out-of-range
+  (colors-error-key (lambda () (pip-green-level->color-index 11))))
+(test-equal "palette-match takes colour indices" 'out-of-range
+  (colors-error-key (lambda () (palette-match '(1 300) 0 0 0))))
+
+(define xyz-to-lab (@@ (pip-tui pip-colors) xyz-to-lab))
+(define (lab-near? a b)
+  (every (lambda (x y) (< (abs (- x y)) 1e-6)) a b))
+
+(test-assert "white is L* 100, a* 0, b* 0"
+  (lab-near? '(100 0 0) (xyz-to-lab 95.047 100 108.883)))
+(test-assert "black is L* 0" (lab-near? '(0 0 0) (xyz-to-lab 0 0 0)))
+(test-assert "a dark grey is on the straight part of L*: 903.3 Y"
+  (lab-near? (list (* 24389/27 0.005) 0 0)
+             (xyz-to-lab (* 0.005 95.047) 0.5 (* 0.005 108.883))))
+(test-assert "the two parts of L* meet"
+  (let ((t (/ 216 24389)))
+    (< (abs (- (car (xyz-to-lab 0 (* 100 (- t 1e-9)) 0))
+               (car (xyz-to-lab 0 (* 100 (+ t 1e-9)) 0))))
+       1e-5)))
+
 (test-end "tui-colors")

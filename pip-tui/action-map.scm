@@ -82,6 +82,8 @@
 (define (action-map-new entries)
   "Make an action map holding ENTRIES, a list of (ACTION . TARGET)
 pairs, with no focusable targets."
+  (check-type "action-map-new" (lambda (l) (and (list? l) (every action-entry? l)))
+              entries "a list of (ACTION . TARGET) pairs")
   (%make-action-map entries '() #f))
 
 (define-syntax assert-action-map

@@ -22,4 +22,8 @@
 
 (test-equal "->string/number" '("HP" . 34) (->string/number '("HP" "34")))
 
+(test-error "->pair of one element" #t (->pair '(1)))
+(test-error "->pair of a short vector" #t (->pair #(1)))
+(test-error "->number of a string that is not a number" #t (->number "abc"))
+
 (test-end "data-lib")

@@ -51,6 +51,7 @@
   #:use-module (srfi srfi-4)
   #:use-module (srfi srfi-9)
   #:use-module (rnrs bytevectors)
+  #:use-module (pip-tui typecheck)
   #:export (image-available?
             make-image
             image?
@@ -124,6 +125,13 @@ RGB, across and then down."
 (define (image-ref image x y)
   "Return the colour of the pixel of IMAGE at X, Y as a list of red,
 green and blue, from 0 to 255."
+  (check-type "image-ref" image? image "an image")
+  (check-type "image-ref" exact-integer? x "an exact integer")
+  (check-type "image-ref" exact-integer? y "an exact integer")
+  (check-range "image-ref" (lambda (x) (< -1 x (image-width image))) x
+               "a column of the image")
+  (check-range "image-ref" (lambda (y) (< -1 y (image-height image))) y
+               "a row of the image")
   (let ((i (* 3 (+ x (* y (image-width image))))))
     (list (bytevector-u8-ref (image-pixels image) i)
           (bytevector-u8-ref (image-pixels image) (+ i 1))
@@ -137,6 +145,11 @@ type will do; an alpha channel is dropped."
 (define (image-resize image width height)
   "Return IMAGE resized to WIDTH x HEIGHT.  Each new pixel is the
 average, in linear light, of the area of the old image it covers."
+  (check-type "image-resize" image? image "an image")
+  (check-type "image-resize" exact-positive-integer? width
+              "a positive exact integer")
+  (check-type "image-resize" exact-positive-integer? height
+              "a positive exact integer")
   (if (and (= width (image-width image)) (= height (image-height image)))
       image
       (%make-image width height
@@ -150,6 +163,13 @@ MAX-WIDTH and no taller than MAX-HEIGHT, or IMAGE itself if it fits and
 is not squashed.  PIXEL-ASPECT is the width over the height of each
 pixel where the result is shown: below 1, the height is reduced more
 than the width, so that the picture keeps its shape there."
+  (check-type "image-fit" image? image "an image")
+  (check-type "image-fit" real? max-width "a real number")
+  (check-range "image-fit" positive? max-width "positive")
+  (check-type "image-fit" real? max-height "a real number")
+  (check-range "image-fit" positive? max-height "positive")
+  (check-type "image-fit" real? pixel-aspect "a real number")
+  (check-range "image-fit" positive? pixel-aspect "positive")
   (let* ((w (image-width image))
          ;; The height in pixels of that shape that shows the image.
          (h (* (image-height image) pixel-aspect))
@@ -191,6 +211,11 @@ than the width, so that the picture keeps its shape there."
 (define (palette-ref palette i)
   "Return colour I of PALETTE, a bytevector of RGB triples, as a list
 of red, green and blue."
+  (check-type "palette-ref" bytevector? palette "a bytevector")
+  (check-type "palette-ref" exact-integer? i "an exact integer")
+  (check-range "palette-ref"
+               (lambda (i) (< -1 i (quotient (bytevector-length palette) 3)))
+               i "a colour of the palette")
   (list (bytevector-u8-ref palette (* 3 i))
         (bytevector-u8-ref palette (+ 1 (* 3 i)))
         (bytevector-u8-ref palette (+ 2 (* 3 i)))))
@@ -219,6 +244,15 @@ of red, green and blue."
 the rendering R at COLUMN, ROW, as a pair (X . Y): the image the
 rendering was made from before it was shrunk, as image-renderings
 records it."
+  (check-type "rendering-cell->source" rendering? r "a rendering")
+  (check-type "rendering-cell->source" exact-integer? column "an exact integer")
+  (check-type "rendering-cell->source" exact-integer? row "an exact integer")
+  (check-range "rendering-cell->source"
+               (lambda (c) (< -1 c (rendering-columns r))) column
+               "a column of the rendering")
+  (check-range "rendering-cell->source"
+               (lambda (c) (< -1 c (rendering-rows r))) row
+               "a row of the rendering")
   (define (scale cell per source rendered)
     ;; The middle of the cell, in pixels of the rendering, to a pixel of
     ;; the source.
@@ -230,6 +264,13 @@ records it."
 (define (rendering-ref r column row)
   "Return the cell of the rendering R at COLUMN, ROW as a list of its
 character, foreground index and background index."
+  (check-type "rendering-ref" rendering? r "a rendering")
+  (check-type "rendering-ref" exact-integer? column "an exact integer")
+  (check-type "rendering-ref" exact-integer? row "an exact integer")
+  (check-range "rendering-ref" (lambda (c) (< -1 c (rendering-columns r)))
+               column "a column of the rendering")
+  (check-range "rendering-ref" (lambda (c) (< -1 c (rendering-rows r)))
+               row "a row of the rendering")
   (let ((i (+ column (* row (rendering-columns r)))))
     (list (integer->char (u32vector-ref (rendering-codepoints r) i))
           (u8vector-ref (rendering-foreground r) i)
@@ -242,6 +283,12 @@ across and 3 down; at the right and bottom edges, the image's last
 column and row are repeated to fill it.  SOURCE-SIZE, a list of a width
 and a height, is the size of the image IMAGE was shrunk from, if it was,
 for rendering-cell->source."
+  (check-type "image->rendering" image? image "an image")
+  (check-type "image->rendering"
+              (lambda (s) (or (not s)
+                              (and (list? s) (= 2 (length s))
+                                   (every exact-positive-integer? s))))
+              source-size "#f or a list of two positive exact integers")
   (let ((source-size (or source-size (list (image-width image) (image-height image)))))
     (apply %make-rendering
            (append ((engine '%image->sextants) (image-pixels image)
@@ -264,6 +311,9 @@ height of a character cell; the image is squashed as it is shrunk, so
 that it keeps its shape in cells of that shape.  A cell's pixels are a
 half of its width and a third of its height, so with 1/2 each is 3/4
 as wide as tall."
+  (check-type "image-renderings" image? image "an image")
+  (check-type "image-renderings" real? cell-aspect "a real number")
+  (check-range "image-renderings" positive? cell-aspect "positive")
   (let ((pixel-aspect (* 3/2 cell-aspect)))
     (map (lambda (size)
            (cons (car size)

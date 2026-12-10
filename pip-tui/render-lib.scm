@@ -10,6 +10,7 @@
   #:use-module (pip-tui pip-color-names)
   #:use-module (pip-tui string-lib)
   #:use-module (pip-tui coords)
+  #:use-module (pip-tui typecheck)
   #:export (render-background
 	    render-border
 	    render-padding
@@ -47,6 +48,13 @@
 (define RENDER_DEFAULT_HOTSPOT_ATTR A_BOLD)
 (define RENDER_DEFAULT_HOTSPOT_FG_COLOR COLOR_INDEX_BLACK)
 (define RENDER_DEFAULT_HOTSPOT_BG_COLOR COLOR_INDEX_WHITE)
+
+(define (check-coords who coords-list)
+  (check-type who coords? coords-list "a coords list"))
+
+(define (check-valign who valign)
+  (check-type who (lambda (v) (memq v '(top center bottom))) valign
+              "one of top, center or bottom"))
 
 (define* (render-background panel #:key (coords-list #f)
 			    (attr RENDER_DEFAULT_ATTRIBUTE)
@@ -156,6 +164,11 @@ returns a coords-list (start-y, start-x, width, height) of the
 window region inside the padding.
 
 The padding is 'clear' so nothing is actually drawn."
+  (check-coords "render-padding" coords-list)
+  (check-type "render-padding" exact-non-negative-integer? hpad
+              "an exact non-negative integer")
+  (check-type "render-padding" exact-non-negative-integer? vpad
+              "an exact non-negative integer")
   (let ([start-y (coords-get-start-y coords-list)]
 	[start-x (coords-get-start-x coords-list)]
 	[height (coords-get-height coords-list)]
@@ -192,7 +205,7 @@ when it is truncated."
       (addstr panel str2 #:y y #:x x))
 
      (else
-      (let ((available-width (if ellipsize (1- width) width)))
+      (let ((available-width (max 0 (if ellipsize (1- width) width))))
 	(addstr panel (string-trim-right-to-width str2 available-width) #:y y #:x x)
 	(if ellipsize
 	    (addstr panel "…")))))))
@@ -209,6 +222,11 @@ when it is truncated."
 		      (line-wrap RENDER_DEFAULT_LINE_WRAP)
 		      (max-codepoints RENDER_DEFAULT_CODEPOINT_COUNT_LIMIT))
   "Writes a block of text in the panel."
+  (check-type "render-text" string? text "a string")
+  (check-coords "render-text" coords-list)
+  (check-valign "render-text" valign)
+  (check-type "render-text" exact-non-negative-integer? max-codepoints
+              "an exact non-negative integer")
   (let ([height (coords-get-height coords-list)]
 	[width (coords-get-width coords-list)]
 	[start-y (coords-get-start-y coords-list)]
@@ -240,9 +258,7 @@ when it is truncated."
 	    (set! start-y (+ start-y (quotient (- height (length strlist)) 2)))
 	    (set! height (length strlist))]
 	   [(eqv? valign 'top)
-	    (set! height (length strlist))]
-	   [else
-	    (error "bad valign type in render-text" valign)])]
+	    (set! height (length strlist))])]
 	 [(= (length strlist) height)
 	  (set! vert-ellipsize #f)])
 
@@ -283,6 +299,10 @@ when it is truncated."
   "Writes horizontal progress bar in the panel.  If the
 ratio is 1.0, it will fill the width of the region given
 by coords-list."
+  (check-type "render-bar" (lambda (r) (and (real? r) (not (nan? r)))) ratio
+              "a real number")
+  (check-coords "render-bar" coords-list)
+  (check-valign "render-bar" valign)
   (let ([start-y (coords-get-start-y coords-list)]
 	[start-x (coords-get-start-x coords-list)]
 	[height (coords-get-height coords-list)]
@@ -317,9 +337,7 @@ by coords-list."
 	    (set! start-y (+ start-y (quotient (1- height) 2)))
 	    (set! height 1)]
 	   [(eqv? valign 'top)
-	    (set! height 1)]
-	   [else
-	    (error "bad valign type in render-text" valign)]))
+	    (set! height 1)]))
 
 	(addstr panel text #:y start-y #:x start-x)
 
@@ -345,7 +363,15 @@ highlighted region is text-like in its extent: starting as (x0,y0) and
 proceeding right, wrapping to the next line if necessary.  X0, Y1, X1
 and Y1 are relative to the origin in COORDS-LIST, if provided.  If any
 of ATTR, FG-COLOR, or BG-COLOR are not false, they are applied to
-hotspot region."
+hotspot region; a false colour is the default, black on white."
+  (check-coords "render-highlight" coords-list)
+  (for-each (lambda (n) (check-type "render-highlight" exact-integer? n
+                                    "an exact integer"))
+            (list y0 x0 y1 x1))
+  (unless hotspot-fg-color
+    (set! hotspot-fg-color RENDER_DEFAULT_HOTSPOT_FG_COLOR))
+  (unless hotspot-bg-color
+    (set! hotspot-bg-color RENDER_DEFAULT_HOTSPOT_BG_COLOR))
   (let ([height (coords-get-height coords-list)]
 	[width (coords-get-width coords-list)]
 	[start-y (coords-get-start-y coords-list)]
@@ -354,9 +380,7 @@ hotspot region."
 	
     (if (not hotspot-attr)
 	(set! hotspot-attr A_NORMAL))
-    (if (and (not hotspot-fg-color) (not hotspot-bg-color))
-	(attr-set! panel hotspot-attr (color-indices-get-color-pair-index hotspot-fg-color hotspot-bg-color))
-	(attr-set! panel hotspot-attr))
+    (attr-set! panel hotspot-attr)
 
     (set! highlight
       (lambda (_y _x0 _x1)

@@ -255,4 +255,21 @@ time."
     (test-assert "going back makes the first page's widgets focusable again"
       (and (action-map-focusable? amap a1) (action-map-focusable? amap shared)))))
 
+(with-test-screen (12 40)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [nb (tui-notebook-new 0 0 1 40 '("One" "Two"))])
+    (test-equal "page 1.0 is not page 1" 'wrong-type-arg
+      (key (lambda () (tui-notebook-set-current! nb 1.0))))
+    (test-equal "and the page is kept" 0 (tui-notebook-current nb))
+    (test-equal "the widgets of a page there is not" 'out-of-range
+      (key (lambda () (tui-notebook-page-widgets nb 2))))
+    (test-equal "the tab position is top or bottom" 'wrong-type-arg
+      (key (lambda () (tui-notebook-set-tab-position! nb 'left))))
+    (test-equal "a page's widgets are widgets" 'wrong-type-arg
+      (key (lambda () (tui-notebook-add-page! nb "Three" '(1 2)))))
+    (test-equal "a new notebook's pages are labels" 'wrong-type-arg
+      (key (lambda () (tui-notebook-new 0 0 1 40 '(one two)))))))
+
 (test-end "tui-notebook")

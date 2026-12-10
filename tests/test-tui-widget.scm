@@ -173,4 +173,73 @@
     (test-equal "a widget without a layout stays put"
       '((1 2) (3 4)) (list (widget-position w) (widget-size w)))))
 
+;; The border characters.
+(test-assert "a border type has characters"
+  ((@ (pip-tui border) border-top-left-char) 'border-light))
+(test-error "an unknown border type is an error" #t
+  ((@ (pip-tui border) border-top-left-char) 'border-dotted))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; The drawing procedures of (pip-tui render-lib)
+
+(with-test-screen (5 20)
+  (let ([pan (newwin 5 20 0 0)]
+        [key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [render-highlight (@ (pip-tui render-lib) render-highlight)]
+        [render-bar (@ (pip-tui render-lib) render-bar)]
+        [render-text (@ (pip-tui render-lib) render-text)]
+        [render-padding (@ (pip-tui render-lib) render-padding)])
+    (test-equal "render-highlight: false colours are the default" 'no-error
+      (key (lambda ()
+             (render-highlight pan 0 0 0 3 #:coords-list (coords-new 0 0 5 20)
+                               #:hotspot-fg-color #f #:hotspot-bg-color #f))))
+    (test-equal "render-bar: a bad vertical alignment, even one line high"
+      'wrong-type-arg
+      (key (lambda () (render-bar pan 0.5 #:coords-list (coords-new 0 0 1 10)
+                                  #:valign 'middle))))
+    (test-equal "render-bar: the ratio is a number" 'wrong-type-arg
+      (key (lambda () (render-bar pan +nan.0 #:coords-list (coords-new 0 0 1 10)))))
+    (test-equal "render-text: needs a coords list" 'wrong-type-arg
+      (key (lambda () (render-text pan "hi"))))
+    (test-equal "render-padding: the padding is not negative" 'wrong-type-arg
+      (key (lambda () (render-padding #:coords-list (coords-new 0 0 5 20)
+                                      #:hpad -1))))
+    (delwin pan)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; A widget's size and properties are checked
+
+(with-test-screen (10 30)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))])
+    (test-equal "a widget of height 0 is out of range, not the whole screen"
+      'out-of-range (key (lambda () (tui-label-new 0 0 0 5 #:text "x"))))
+    (test-equal "nor is one at a negative column" 'out-of-range
+      (key (lambda () (tui-label-new 0 -1 1 5 #:text "x"))))
+    (test-equal "the size is an integer" 'wrong-type-arg
+      (key (lambda () (tui-label-new 0 0 1.5 5 #:text "x"))))
+    (test-equal "the vertical alignment is top, center or bottom" 'wrong-type-arg
+      (key (lambda () (tui-label-new 0 0 1 5 #:vertical-alignment 'middle))))
+    (test-equal "a colour is an index" 'wrong-type-arg
+      (key (lambda () (tui-label-new 0 0 1 5 #:text-color 300))))
+    (let ([w (tui-label-new 0 0 3 6 #:text "ab")])
+      (test-equal "a setter checks its value" 'wrong-type-arg
+        (key (lambda () (widget-set-horizontal-padding! w -1))))
+      (test-equal "before it is set" 0 (widget-horizontal-padding w))
+      (test-equal "a bad border type is not kept" 'wrong-type-arg
+        (key (lambda () (widget-set-border-type! w 'border-wavy))))
+      (test-equal "so the widget still draws" 'no-error
+        (key (lambda () (widget-set-text-color! w COLOR_INDEX_WHITE))))
+      (test-equal "a widget is not resized to a negative size" 'wrong-type-arg
+        (key (lambda () (widget-resize! w -1 6))))
+      (widget-resize! w 0 6)
+      (test-equal "and resized to nothing, it is 1 high" '(1 6) (widget-size w))
+      (widget-set-layout! w (lambda (lines cols) (list 0 0 (- lines 20) cols)))
+      (test-equal "a layout too big for the screen gives a widget of height 1"
+        '(1 30) (widget-size w))
+      (widget-set-layout! w #f))))
+
 (test-end "tui-widget")

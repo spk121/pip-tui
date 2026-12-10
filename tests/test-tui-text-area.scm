@@ -226,4 +226,15 @@
     (test-equal "the buttons can change" "        [ Save ]" (car (region 5 0 1 24)))
     (test-error "but not to more than two" #t (tui-text-area-set-buttons! a '("A" "B" "C")))))
 
+(with-test-screen (12 40)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [a (tui-text-area-new 0 0 6 20 #:text "one\ntwo")])
+    (test-equal "the cursor's line is an integer" 'wrong-type-arg
+      (key (lambda () (tui-text-area-set-cursor! a 0.5 1))))
+    (test-equal "and is kept" '(0 0) (tui-text-area-cursor a))
+    (test-equal "the text is a string" 'wrong-type-arg
+      (key (lambda () (tui-text-area-set-text! a '("one" "two")))))))
+
 (test-end "tui-text-area")

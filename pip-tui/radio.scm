@@ -60,6 +60,7 @@
   #:use-module (srfi srfi-9)
   #:use-module (pip-tui audio)
   #:use-module (pip-tui chiptune)
+  #:use-module (pip-tui typecheck)
   #:export (make-station
             station?
             station-name
@@ -123,8 +124,12 @@ a URL, played through ffmpeg; the name of a sound file or a chiptune
 song file; a tune; or a source.  MODE is resume or live.  A live
 station's place is the time in seconds since EPOCH, as (CLOCK) gives it,
 modulo the playlist's length."
+  (check-type "make-station" string? name "a string")
+  (check-type "make-station" list? songs "a list")
   (unless (memq mode '(resume live))
     (error "make-station: the mode is neither resume nor live:" mode))
+  (check-type "make-station" real? epoch "a real number")
+  (check-type "make-station" procedure? clock "a procedure")
   (let* ((known (filter-map
                  (lambda (song)
                    (let* ((src (song->source song))
@@ -215,6 +220,8 @@ now, from 0 up to its length."
   "Return STATION's place as (INDEX . SECONDS), where INDEX counts the
 songs of (station-songs STATION) from 0, or #f if it has none.  For a
 live station, this is where it will be AHEAD seconds from now."
+  (check-type "station-place" station? station "a station")
+  (check-type "station-place" real? ahead "a real number")
   (cond
    ((zero? (song-count station)) #f)
    ((eq? (station-mode station) 'live) (live-place station ahead))
@@ -314,6 +321,7 @@ song as a station takes, whose length is known, or #f for none."
   "Tune the radio to STATION, fading out what played over FADE seconds,
 and play the station from its place.  STATIC, as radio-set-static!
 takes it, plays first; by default, what was set with radio-set-static!."
+  (check-type "radio-tune!" station? station "a station")
   (unless (eq? station current)
     (save-place!)
     ;; What plays is no longer the station's.

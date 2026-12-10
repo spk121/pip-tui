@@ -62,4 +62,13 @@
     (test-equal "reported" '(menubar-keypress)
       (map car (take-symbolic-actions!)))))
 
+(with-test-screen (5 30)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [m (tui-menubar-new 0 0 1 30 #:key-label-alist '((#\x . "SLEEP")))])
+    (test-equal "a menubar's keys and labels are an alist" 'wrong-type-arg
+      (key (lambda () (tui-menubar-set-key-label-alist! m '(#\x "SLEEP")))))
+    (test-equal "and are kept" '((#\x . "SLEEP")) (tui-menubar-key-label-alist m))))
+
 (test-end "tui-menubar")

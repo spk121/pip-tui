@@ -224,4 +224,23 @@
     (test-equal "Escape closes it" '((#f #f)) (closes))
     (test-eq "and the focus goes back again" under (action-map-get-focus amap))))
 
+(with-test-screen (12 40)
+  (let* ([key (lambda (thunk)
+                (catch #t (lambda () (thunk) 'no-error)
+                  (lambda (k . args) k)))]
+         [amap (action-map-new '())]
+         [d (tui-dialog-new 0 0 5 20 "Sure?" #:buttons '("Yes" "No"))])
+    (tui-dialog-open! d amap)
+    (test-equal "closing with a button there is not is refused" 'out-of-range
+      (key (lambda () (tui-dialog-close! d 2))))
+    (test-assert "and leaves the dialog open" (tui-dialog-open? d))
+    (test-assert "and shown" (not (widget-hidden? d)))
+    (tui-dialog-close! d 1)
+    (test-equal "a dialog opens in an action map" 'wrong-type-arg
+      (key (lambda () (tui-dialog-open! d 'amap))))
+    (test-equal "its text is a string" 'wrong-type-arg
+      (key (lambda () (tui-dialog-set-text! d 42))))
+    (test-equal "a centred dialog has a size" 'wrong-type-arg
+      (key (lambda () (tui-dialog-centered 0 10))))))
+
 (test-end "tui-dialog")

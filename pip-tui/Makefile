@@ -231,39 +231,41 @@ audio-pulse.o: audio-pulse.c audio-pulse.h audio-engine.h
 	$(SCM_ENV) $(GUILD) compile $(SCMFLAGS) -o $@ $<
 
 # Module dependencies, so that imported modules are compiled first.
-data-lib.go time.go typecheck.go pip-color-names.go gpsd.go:
+time.go typecheck.go pip-color-names.go gpsd.go:
+data-lib.go: typecheck.go
 unistring.go: typecheck.go
 fribidi.go: $(CORE_LIB)
 string-lib.go: typecheck.go unistring.go fribidi.go
-hotspot.go: string-lib.go
-coords.go:
+hotspot.go: string-lib.go typecheck.go
+coords.go: typecheck.go
 event.go: typecheck.go
 action.go: typecheck.go
 action-map.go: typecheck.go action.go event.go
 border.go:
-pip-colors.go: pip-color-names.go $(CORE_LIB)
-render-lib.go: border.go coords.go pip-color-names.go pip-colors.go string-lib.go
+pip-colors.go: pip-color-names.go typecheck.go $(CORE_LIB)
+render-lib.go: border.go coords.go pip-color-names.go pip-colors.go string-lib.go typecheck.go
 tui-action.go: typecheck.go pip-color-names.go time.go action-map.go event.go
-tui-widget.go: coords.go action.go event.go render-lib.go pip-color-names.go
-tui-label.go: render-lib.go tui-widget.go
-tui-typewriter.go: coords.go event.go pip-colors.go string-lib.go tui-action.go tui-widget.go
-tui-progress-bar.go: string-lib.go pip-color-names.go coords.go render-lib.go tui-widget.go
-tui-terminal.go: data-lib.go time.go hotspot.go coords.go event.go pip-color-names.go render-lib.go tui-widget.go tui-typewriter.go
-tui-menubar.go: data-lib.go event.go tui-action.go tui-widget.go tui-label.go
-tui-list-menu.go: data-lib.go string-lib.go coords.go event.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go
-tui-button.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go
-tui-dialog.go: pip-colors.go string-lib.go coords.go event.go action-map.go render-lib.go tui-action.go tui-widget.go tui-button.go
-tui-notebook.go: string-lib.go coords.go event.go action-map.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go tui-button.go
-tui-entry.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go
-tui-text-area.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go tui-button.go tui-entry.go
-tui-form.go: string-lib.go pip-colors.go pip-color-names.go
+tui-widget.go: coords.go action.go event.go render-lib.go pip-color-names.go border.go typecheck.go
+tui-label.go: render-lib.go tui-widget.go typecheck.go
+tui-typewriter.go: coords.go event.go pip-colors.go string-lib.go tui-action.go tui-widget.go typecheck.go
+tui-progress-bar.go: string-lib.go pip-color-names.go coords.go render-lib.go tui-widget.go typecheck.go
+tui-terminal.go: data-lib.go time.go hotspot.go coords.go event.go pip-color-names.go render-lib.go tui-widget.go tui-typewriter.go typecheck.go
+tui-menubar.go: data-lib.go event.go tui-action.go tui-widget.go tui-label.go typecheck.go
+tui-list-menu.go: data-lib.go string-lib.go coords.go event.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go typecheck.go
+tui-button.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go typecheck.go
+tui-dialog.go: pip-colors.go string-lib.go coords.go event.go action-map.go render-lib.go tui-action.go tui-widget.go tui-button.go typecheck.go
+tui-notebook.go: string-lib.go coords.go event.go action-map.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go tui-button.go typecheck.go
+tui-entry.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go typecheck.go
+tui-text-area.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go tui-button.go tui-entry.go typecheck.go
+tui-form.go: string-lib.go pip-colors.go pip-color-names.go typecheck.go
 pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-typewriter.go tui-progress-bar.go tui-terminal.go tui-menubar.go tui-list-menu.go tui-button.go tui-dialog.go tui-notebook.go tui-entry.go tui-text-area.go tui-form.go
-sqlite-menu.go: time.go event.go action.go tui-list-menu.go
-audio.go: action.go event.go
-chiptune.go: audio.go
-radio.go: audio.go chiptune.go
-image.go:
-tui-image.go: coords.go event.go pip-colors.go pip-color-names.go image.go tui-action.go tui-widget.go
+sqlite-menu.go: time.go event.go action.go tui-list-menu.go typecheck.go
+audio.go: action.go event.go typecheck.go
+chiptune.go: audio.go typecheck.go
+radio.go: audio.go chiptune.go typecheck.go
+image.go: typecheck.go
+gpsd.go: typecheck.go
+tui-image.go: coords.go event.go pip-colors.go pip-color-names.go image.go tui-action.go tui-widget.go typecheck.go
 
 check: all
 	$(SCM_ENV) $(GUILE) ../tests/run-tests.scm

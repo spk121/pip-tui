@@ -189,4 +189,14 @@
     (test-equal "the text colour property" COLOR_INDEX_PIPGREEN2
       (car (screen-colors 1 5)))))
 
+(with-test-screen (12 40)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))])
+    (test-equal "a terminal's state is drawing or control" 'wrong-type-arg
+      (key (lambda () (tui-terminal-new 0 0 5 20 "hi" #:state 'controll))))
+    (let ([tt (tui-terminal-new 0 0 5 20 "hi")])
+      (test-equal "its completion callback is a procedure" 'wrong-type-arg
+        (key (lambda () (tui-terminal-set-completion-cb! tt "done")))))))
+
 (test-end "tui-terminal")

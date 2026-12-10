@@ -67,4 +67,27 @@
                                      #:text-attributes A_BOLD)])
         (logtest A_BOLD (screen-attributes 5 0))))))
 
+(with-test-screen (10 30)
+  (test-equal "a bar with no room inside its border can be drawn" 'ok
+    (catch #t
+      (lambda ()
+        (let ([b (tui-progress-bar-new 0 0 3 2 #:text "LEVEL"
+                                       #:text-location 'left
+                                       #:border-type 'border-light)])
+          (tui-progress-bar-set-fraction! b 0.5)
+          (screen-refresh!)
+          'ok))
+      (lambda (key . args) key))))
+
+(with-test-screen (5 30)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [b (tui-progress-bar-new 0 0 1 10)])
+    (test-equal "a fraction is a number" 'wrong-type-arg
+      (key (lambda () (tui-progress-bar-set-fraction! b "half"))))
+    (test-equal "and is kept" 0.0 (tui-progress-bar-fraction b))
+    (test-equal "the text goes left or top" 'wrong-type-arg
+      (key (lambda () (tui-progress-bar-set-text-location! b 'right))))))
+
 (test-end "tui-progress-bar")

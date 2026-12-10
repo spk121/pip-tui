@@ -22,6 +22,9 @@
             string-list-remainder)
   #:re-export (string-width))
 
+(define (string-list? x)
+  (and (list? x) (every string? x)))
+
 (define-syntax append-val!
   (syntax-rules()
     ((append-val! lst entry)
@@ -168,6 +171,7 @@ are not replaced are line separators and directional formatting
 characters.  If the optional parameter ISO is true, C0 controls are
 replace with ISO-2047 glyphs; otherwise, they are replaced with control
 pictures."
+  (check-type "string-replace-controls-and-pua" string? str "a string")
   (string-map (lambda (c)
 		(char-replace-controls-and-pua c iso))
 	      str))
@@ -176,6 +180,7 @@ pictures."
 (define (string-convert-crlf-to-lf str)
   "Returns a copy of STR in which carrige return / linefeed pairs are
 replace with a single linefeed."
+  (check-type "string-convert-crlf-to-lf" string? str "a string")
   (let loop ((idx (1- (string-length str)))
 	     (out-string ""))
     (cond
@@ -190,6 +195,7 @@ replace with a single linefeed."
 
 (define* (substring-width str start #:optional end)
   "Compute the number of cells occupied by a substring of STR"
+  (check-type "substring-width" string? str "a string")
   (if end
       (string-width (substring str start end))
       (string-width (substring str start))))
@@ -197,6 +203,7 @@ replace with a single linefeed."
 (define (string-remove-trailing-whitespace str)
   "Returns a copy of STR, not including any whitespace at the end of
 the string."
+  (check-type "string-remove-trailing-whitespace" string? str "a string")
   (let ((idx (1- (string-length str))))
     (while (>= idx 0)
       (cond
@@ -210,6 +217,8 @@ the string."
   "Returns a new copy of STR with spaces added to the end the string
 to so that it occupies WIDTH cells. If STR is wider than WIDTH, the
 STR is returned."
+  (check-type "string-pad-end-to-width" string? str "a string")
+  (check-type "string-pad-end-to-width" exact-integer? width "an exact integer")
   (let ((len (string-width str)))
     (if (< len width)
 	(string-append str (make-string (- width len) #\space))
@@ -220,6 +229,8 @@ STR is returned."
   "Returns a new copy of STR with spaces added to the beginning the
 string to so that it occupies WIDTH cells. If STR is wider than WIDTH,
 the STR is returned."
+  (check-type "string-pad-beginning-to-width" string? str "a string")
+  (check-type "string-pad-beginning-to-width" exact-integer? width "an exact integer")
   (let ((len (string-width str)))
     ;; (format #t "in string-pad len ~s width ~s str:~s~%" len width str)
     (if (< len width)
@@ -231,6 +242,8 @@ the STR is returned."
   "Add spaces to the beginning and end of the string to so that it
 occupies WIDTH cells. If STR is wider than WIDTH, the STR is
 returned."
+  (check-type "string-pad-beginning-and-end-to-width" string? str "a string")
+  (check-type "string-pad-beginning-and-end-to-width" exact-integer? width "an exact integer")
   (let* ((len (string-width str)))
     (if (< len width)
 	(let* ((total-pad (- width len))
@@ -248,6 +261,10 @@ returned."
 with TABSIZE spaces, and where the many Unicode whitespace characters
 are replaced with zero, one, or two spaces."
 
+  (check-type "string-untabify" string? str "a string")
+  (check-type "string-untabify" exact-integer? tabsize "an exact integer")
+  (check-range "string-untabify" exact-non-negative-integer? tabsize
+               "0 or more")
   ;; FIXME: Zero-width spaces should not be handled this early in
   ;; string-render.  The probably need to be after text wrapping.
   (string-fold-right
@@ -274,6 +291,11 @@ are replaced with zero, one, or two spaces."
 (define (string-trim-right-to-width str width)
   "Return the longest substring of str that fits in WIDTH
 cells."
+  (check-type "string-trim-right-to-width" string? str "a string")
+  (check-type "string-trim-right-to-width" exact-integer? width
+              "an exact integer")
+  (check-range "string-trim-right-to-width" exact-non-negative-integer? width
+               "0 or more")
   (let ((i (string-length str)))
     (while (> (string-width (substring str 0 i)) width)
       (set! i (1- i)))
@@ -289,6 +311,11 @@ spaces at the end of each string to take up N-CELLS.  If ALIGNMENT is
 'right, lines are padded with spaces on the left. ALIGNMENT can also be 'center.
 If ALIGNMENT is none of the above, no padding occurs. If BIDI is true,
 strings are converted from logical order to visual order."
+  (check-type "string-render" string? str "a string")
+  (check-type "string-render" exact-integer? tabsize "an exact integer")
+  (check-range "string-render" exact-non-negative-integer? tabsize "0 or more")
+  (check-type "string-render" exact-integer? n-cells "an exact integer")
+  (check-range "string-render" exact-non-negative-integer? n-cells "0 or more")
   (define (do-bidi str)
     (if bidi
 	(string-logical->visual str (string-par-direction str))
@@ -332,6 +359,9 @@ strings are converted from logical order to visual order."
   "Given a string STR and two characters LEFT-BRACE and RIGHT-BRACE,
 this returns the a list of pairs of string indices of matching
 opening and closing braces. It does not handle nesting of braces."
+  (check-type "string-find-brace-pairs" string? str "a string")
+  (check-type "string-find-brace-pairs" char? left-brace "a character")
+  (check-type "string-find-brace-pairs" char? right-brace "a character")
   (let ([i 0]
 	[len (string-length str)]
 	[left-brace-found #f]
@@ -357,6 +387,15 @@ opening and closing braces. It does not handle nesting of braces."
 		 (substring (list-ref string-list line) pos-start))))
 
 (define (substring-list str-list line-start pos-start line-end pos-end)
+  (check-type "substring-list" string-list? str-list "a list of strings")
+  (check-type "substring-list" exact-integer? line-start "an exact integer")
+  (check-type "substring-list" exact-integer? line-end "an exact integer")
+  (check-range "substring-list"
+               (lambda (n) (<= 0 n (1- (length str-list)))) line-start
+               "a line of the list")
+  (check-range "substring-list"
+               (lambda (n) (<= line-start n (1- (length str-list)))) line-end
+               "a line of the list, not before LINE-START")
   (if (= line-start line-end)
       ;; Single-line substring
       (let ((str (list-ref str-list line-start)))
@@ -369,6 +408,7 @@ opening and closing braces. It does not handle nesting of braces."
 
 (define (string-list-length strlist)
   "Returns the number of characters in a string list."
+  (check-type "string-list-length" string-list? strlist "a list of strings")
   (apply + (map string-length strlist)))
   
 (define (string-list-find-brace-pairs str-list left-brace right-brace)
@@ -376,6 +416,10 @@ opening and closing braces. It does not handle nesting of braces."
 this returns the a list of pairs of string indices of matching opening
 and closing braces. Each entry of the output list has the form
 ROW-START, COL-START, ROW-END, COL-END. It does not handle nesting of braces."
+  (check-type "string-list-find-brace-pairs" string-list? str-list
+              "a list of strings")
+  (check-type "string-list-find-brace-pairs" char? left-brace "a character")
+  (check-type "string-list-find-brace-pairs" char? right-brace "a character")
   (let ([j 0] [i 0]
 	[maxj (length str-list)]
 	[left-brace-found #f]
@@ -400,6 +444,10 @@ ROW-START, COL-START, ROW-END, COL-END. It does not handle nesting of braces."
 (define (string-list-truncate! strlist N)
   "Returns a list of strings with no more than N codepoints.  The original
 list may be modified in the process."
+  (check-type "string-list-truncate!" string-list? strlist "a list of strings")
+  (check-type "string-list-truncate!" exact-integer? N "an exact integer")
+  (check-range "string-list-truncate!" exact-non-negative-integer? N
+               "0 or more")
   (cond
    [(null? strlist)
     strlist]
@@ -422,6 +470,10 @@ list may be modified in the process."
 (define (string-list-remainder strlist N)
   "Returns a list of strings after removing the first N codepoints.
 The original list is not modified in the process."
+  (check-type "string-list-remainder" string-list? strlist "a list of strings")
+  (check-type "string-list-remainder" exact-integer? N "an exact integer")
+  (check-range "string-list-remainder" exact-non-negative-integer? N
+               "0 or more")
   (let ((out '()))
     (cond
      [(null? strlist)

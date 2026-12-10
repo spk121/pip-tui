@@ -150,4 +150,23 @@
     (test-equal "it can have a border"
       '("┌──────────┐" "│hi        │" "└──────────┘") (region 0 0 3 12))))
 
+(with-test-screen (5 30)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [e (tui-entry-new 0 0 1 20 #:text "abc")])
+    (test-equal "a negative maximum length is refused" 'wrong-type-arg
+      (key (lambda () (tui-entry-set-max-length! e -1))))
+    (test-equal "and not kept" #f (tui-entry-max-length e))
+    (test-equal "the text is a string" 'wrong-type-arg
+      (key (lambda () (tui-entry-set-text! e 'abc))))
+    (test-equal "the cursor is an integer" 'wrong-type-arg
+      (key (lambda () (tui-entry-set-cursor! e 1.5))))
+    (test-equal "the prompt is a string" 'wrong-type-arg
+      (key (lambda () (tui-entry-set-prompt! e 42))))
+    (test-equal "so the entry still draws" 'no-error
+      (key (lambda () (tui-entry-set-text! e "abcd"))))
+    (test-equal "a new entry's prompt is a string too" 'wrong-type-arg
+      (key (lambda () (tui-entry-new 0 0 1 20 #:prompt #\>))))))
+
 (test-end "tui-entry")

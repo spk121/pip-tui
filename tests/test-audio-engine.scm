@@ -328,7 +328,94 @@
     (render 'voice 300)
     (test-equal "voice-stop!"
       `((audio-voice-started ,voice) (audio-voice-ended ,voice stopped))
-      (audio-take-events))))
+      (audio-take-events)))
+
+  ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+  ;; The engine's procedures check their arguments
+
+  (let ((note! (@@ (pip-tui audio) %tune-note!))
+        (tune ((@@ (pip-tui audio) %tune-new)))
+        (ok '(0.01 0.05 0.2 0.05 440 440 440 440 1 0.7 0.5 0 #f)))
+    (define (with i v) (append (list-head ok i) (list v) (list-tail ok (1+ i))))
+    (test-assert "a note with good parameters is added" (note! tune 0 0 ok))
+    (test-error "a note's parameters are 13" #t (note! tune 0 0 (list-head ok 12)))
+    (test-error "and a proper list" #t (note! tune 0 0 (apply cons* ok)))
+    (test-error "a stage is not negative" #t (note! tune 0 0 (with 0 -0.1)))
+    (test-error "nor NaN" #t (note! tune 0 0 (with 1 +nan.0)))
+    (test-error "nor infinite" #t (note! tune 0 0 (with 2 +inf.0)))
+    (test-error "a frequency is not negative" #t (note! tune 0 0 (with 4 -1)))
+    (test-error "a level is at most 1" #t (note! tune 0 0 (with 8 1.5)))
+    (test-error "the duty is at most 1" #t (note! tune 0 0 (with 10 2)))
+    (test-error "the wave is 0 or 1" #t (note! tune 0 0 (with 11 2)))
+    (test-error "a parameter is a number" #t (note! tune 0 0 (with 3 'x)))
+    (test-error "the voice is 0 to 7" #t (note! tune 8 0 ok))
+    (test-error "the start is not negative" #t (note! tune 0 -1 ok))
+    (test-error "a commit point is not negative" #t
+      ((@@ (pip-tui audio) %tune-commit!) tune -1))
+    (test-error "nor an end" #t ((@@ (pip-tui audio) %tune-end!) tune -1))
+    (test-error "a tune is a tune" #t (note! 'tune 0 0 ok)))
+  (test-error "a count of frames to render is not negative" #t
+    (%audio-render 'music -1))
+  (test-assert "an effect with good arguments plays"
+    (begin ((@@ (pip-tui audio) %effect-play) ((@@ (pip-tui audio) sample-ref) 'short "t") -1 1 0.5) #t))
+  (test-error "an effect's volume is not negative" #t
+    ((@@ (pip-tui audio) %effect-play) ((@@ (pip-tui audio) sample-ref) 'short "t") -1 -0.5 0))
+  (test-error "its pan is from -1 to 1" #t
+    ((@@ (pip-tui audio) %effect-play) ((@@ (pip-tui audio) sample-ref) 'short "t") -1 1 1.5))
+  (test-error "a volume is not NaN" #t
+    ((@@ (pip-tui audio) %player-volume) 'music +nan.0 0))
+  (test-error "a fade is not negative" #t
+    ((@@ (pip-tui audio) %loop-stop) 0 -10))
+  (test-error "the music's level while a voice plays is at most 1" #t
+    ((@@ (pip-tui audio) %voice-duck) 2 0))
+  (test-error "a file name has no NUL" #t
+    ((@@ (pip-tui audio) %sample-load) (string-append short-path "\x00.x")))
+  (test-error "a start is not negative" #t
+    ((@@ (pip-tui audio) %player-play) 'music short-path -1 0))
+  (test-error "a command's arguments have no NUL" #t
+    ((@@ (pip-tui audio) %player-play) 'music '("true" "a\x00b") 0 0))
+  (test-error "and are strings" #t
+    ((@@ (pip-tui audio) %player-queue) 'music '("true" 1) 0))
+  (test-error "a source is a file name, a tune or a command" #t
+    ((@@ (pip-tui audio) %player-play) 'music 42 0 0)))
+
+;; The public procedures check their arguments, with or without the
+;; engine, whose stand-ins check nothing.
+(let ((key (lambda (thunk)
+             (catch #t (lambda () (thunk) 'no-error)
+               (lambda (k . args) k))))
+      (t (make-tune)))
+  (test-equal "music-play! takes a source" 'wrong-type-arg
+    (key (lambda () (music-play! "song.ogg"))))
+  (test-equal "music-queue! too" 'wrong-type-arg
+    (key (lambda () (music-queue! 42))))
+  (test-equal "a fade is not negative" 'out-of-range
+    (key (lambda () (music-stop! #:fade -1))))
+  (test-equal "nor NaN" 'wrong-type-arg
+    (key (lambda () (music-skip! #:fade +nan.0))))
+  (test-equal "a sample is named by a symbol" 'wrong-type-arg
+    (key (lambda () (sample-render! "click" t))))
+  (test-equal "a click's volume is checked when it is attached" 'out-of-range
+    (key (lambda () (keyclick-attach! #:volume -1 #:hook (make-hook 1)))))
+  (test-assert "and nothing is attached" (not (keyclick-attached?)))
+  (test-equal "a click's pan is from -1 to 1" 'out-of-range
+    (key (lambda () (tabclick-attach! #:pan 2 #:hook (make-hook 1)))))
+  (test-equal "a note is added to a tune" 'wrong-type-arg
+    (key (lambda () (tune-note! 'tune 0 0))))
+  (test-equal "at a time not negative" 'out-of-range
+    (key (lambda () (tune-note! t 0 -1))))
+  (test-equal "with four frequencies to slide between" 'wrong-type-arg
+    (key (lambda () (tune-note! t 0 0 #:freqs '(440 220)))))
+  (test-equal "a pitch is a symbol" 'wrong-type-arg
+    (key (lambda () (pitch->frequency "a4"))))
+  (test-equal "a file source's start is not negative" 'out-of-range
+    (key (lambda () (file-source "a.ogg" #:start -2))))
+  (test-equal "a command's arguments are strings" 'wrong-type-arg
+    (key (lambda () (command-source "cat" 1))))
+  (test-equal "a loop slot is 0 or 1" 'out-of-range
+    (key (lambda () (loop-stop! 2))))
+  (test-equal "the music under a voice is lowered to from 0 to 1" 'out-of-range
+    (key (lambda () (voice-play! "a.wav" #:duck 2)))))
 
 (if (audio-available?)
     (run-tests)

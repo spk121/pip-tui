@@ -160,7 +160,22 @@
         (tui-image-viewer-size v))
       (test-assert "with a button for each size"
         (and (string-contains (screen-line 11) "[S]")
-             (not (string-contains (screen-line 11) "[M]")))))))
+             (not (string-contains (screen-line 11) "[M]"))))))
+
+  (with-test-screen (14 30)
+    (let ((key (lambda (thunk)
+                 (catch #t (lambda () (thunk) 'no-error)
+                   (lambda (k . args) k))))
+          (v (tui-image-viewer-new 0 0 12 30 (ti-renderings) #:size 'small)))
+      (test-equal "zoom steps are integers" 'wrong-type-arg
+        (key (lambda () (tui-image-viewer-zoom! v 0.5))))
+      (test-eq "and the size is kept" 'small (tui-image-viewer-size v))
+      (test-equal "an offset is of integers" 'wrong-type-arg
+        (key (lambda () (tui-image-viewer-set-offset! v 0.5 0))))
+      (test-equal "renderings are an alist of renderings" 'wrong-type-arg
+        (key (lambda () (tui-image-viewer-set-renderings! v '(small)))))
+      (test-equal "an image widget draws a rendering" 'wrong-type-arg
+        (key (lambda () (tui-image-new 0 0 "picture")))))))
 
 (if (image-available?)
     (ti-run-tests)

@@ -212,3 +212,18 @@
     (test-equal "one action refreshes each of its menus"
       '("Energy cell" "Bobby pin" "Bulk-Up") (labels b))
     (sqlite-close db)))
+
+(define (sqlmenu-error-key thunk)
+  (catch #t (lambda () (thunk) 'no-error) (lambda (key . args) key)))
+
+(let ((db (new-db)))
+  (test-equal "sqlite-query-rows takes a database" 'wrong-type-arg
+    (sqlmenu-error-key (lambda () (sqlite-query-rows "db" "select 1"))))
+  (test-equal "and SQL that is a string" 'wrong-type-arg
+    (sqlmenu-error-key (lambda () (sqlite-query-rows db 'select))))
+  (test-equal "a query is attached only to a list menu" 'wrong-type-arg
+    (sqlmenu-error-key
+     (lambda () (tui-list-menu-attach-query! "menu" db "select name from items"))))
+  (test-equal "the refresh interval is not negative" 'out-of-range
+    (sqlmenu-error-key (lambda () (tui-list-menu-refresh-action #:interval -1))))
+  (sqlite-close db))

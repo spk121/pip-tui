@@ -126,4 +126,17 @@
   (test-equal "resizing cancels the form" #f (run-form '((name "Name" 10))))
   (test-equal "the resize reaches the main loop" KEY_RESIZE (getch (stdscr))))
 
+(with-test-screen (12 40)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))])
+    (test-equal "a form has fields" 'wrong-type-arg
+      (key (lambda () (run-form '()))))
+    (test-equal "each with a label, a string" 'wrong-type-arg
+      (key (lambda () (run-form '((name name 10))))))
+    (test-equal "and a positive width" 'wrong-type-arg
+      (key (lambda () (run-form '((name "Name" 0))))))
+    (test-equal "its options are keywords and values" 'wrong-type-arg
+      (key (lambda () (run-form '((name "Name" 10 #:default))))))))
+
 (test-end "tui-form")

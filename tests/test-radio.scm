@@ -114,6 +114,8 @@ once, leaving out the steps of fades."
   (test-equal "a station of no songs has no place" #f
     (station-place (make-station "N" (list missing))))
   (test-error "the mode is checked" #t (make-station "M" (list s0) #:mode 'loud))
+  (test-error "the songs are a list" #t (make-station "M" s0))
+  (test-error "the clock is a procedure" #t (make-station "M" (list s0) #:clock 5))
 
   ;; Tuned in 1000 times round the playlist, 0.02 s into song 1: the
   ;; rest of song 1, then song 2, then round to song 0.
@@ -166,6 +168,9 @@ once, leaving out the steps of fades."
     (%audio-feed)
     (test-equal "and the first one resumes" '(0.5 0.25 0.125 0.5) (levels 9000))
     (test-equal "resume stations go on round" 0 (car (station-place a)))
+    (test-equal "radio-tune! takes a station, not #f" 'wrong-type-arg
+      (catch #t (lambda () (radio-tune! #f)) (lambda (key . args) key)))
+    (test-eq "and the radio stays tuned" a (radio-station))
     (radio-off! #:fade 0)
     (test-eq "radio-off!" #f (radio-station))
     (test-equal "keeps the place" 0 (car (station-place a))))

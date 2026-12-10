@@ -5,6 +5,7 @@
   #:use-module (pip-tui coords)
   #:use-module (pip-tui render-lib)
   #:use-module (pip-tui tui-widget)
+  #:use-module (pip-tui typecheck)
   #:export (<tui-progress-bar>
             tui-progress-bar?
             tui-progress-bar-new
@@ -55,6 +56,27 @@
 NEW."
   (map (lambda (x) (if (eq? x old) new x)) plist))
 
+(define (check-fraction who f)
+  (check-type who (lambda (f) (and (real? f) (not (nan? f)))) f "a real number"))
+
+(define (check-text who text)
+  (check-type who string? text "a string"))
+
+(define (check-text-location who loc)
+  (check-type who (lambda (l) (memq l '(left top))) loc "left or top"))
+
+(define (check-color who c)
+  (check-type who (lambda (c) (and (exact-integer? c) (<= 0 c 255))) c
+              "a colour index from 0 to 255"))
+
+(define-method (initialize (w <tui-progress-bar>) initargs)
+  (check-fraction "tui-progress-bar-new" (get-keyword #:fraction initargs 0.0))
+  (check-text "tui-progress-bar-new" (get-keyword #:text initargs ""))
+  (check-text-location "tui-progress-bar-new" (get-keyword #:text-location initargs 'left))
+  (check-color "tui-progress-bar-new" (get-keyword #:bar-fg-color initargs COLOR_INDEX_WHITE))
+  (check-color "tui-progress-bar-new" (get-keyword #:bar-bg-color initargs COLOR_INDEX_GREY37))
+  (next-method))
+
 (define (tui-progress-bar-new y x height width . properties)
   "Create a progress bar of HEIGHT lines and WIDTH columns with its
 top-left corner at line Y, column X.  PROPERTIES are keywords and
@@ -64,15 +86,20 @@ is accepted as another name for #:attributes."
          (rename-keyword properties #:text-attributes #:attributes)))
 
 (define-widget-property fraction
-  tui-progress-bar-fraction tui-progress-bar-set-fraction!)
+  tui-progress-bar-fraction tui-progress-bar-set-fraction!
+  check-fraction)
 (define-widget-property text
-  tui-progress-bar-text tui-progress-bar-set-text!)
+  tui-progress-bar-text tui-progress-bar-set-text!
+  check-text)
 (define-widget-property text-location
-  tui-progress-bar-text-location tui-progress-bar-set-text-location!)
+  tui-progress-bar-text-location tui-progress-bar-set-text-location!
+  check-text-location)
 (define-widget-property bar-fg-color
-  tui-progress-bar-bar-fg-color tui-progress-bar-set-bar-fg-color!)
+  tui-progress-bar-bar-fg-color tui-progress-bar-set-bar-fg-color!
+  check-color)
 (define-widget-property bar-bg-color
-  tui-progress-bar-bar-bg-color tui-progress-bar-set-bar-bg-color!)
+  tui-progress-bar-bar-bg-color tui-progress-bar-set-bar-bg-color!
+  check-color)
 
 (define (draw-text w coords)
   "Draw the text of the progress bar W inside COORDS, and return the
@@ -95,7 +122,7 @@ coords left over for the bar."
       ;; The text is to the left of the bar, which loses the width of
       ;; the text plus a one-cell gutter.
       (let ([text-width (string-width
-                         (string-trim-right-to-width text (1- width)))])
+                         (string-trim-right-to-width text (max 0 (1- width))))])
         (coords-adjust coords 0 (1+ text-width) 0 (- (1+ text-width))))])))
 
 (define-method (widget-draw (w <tui-progress-bar>) coords)

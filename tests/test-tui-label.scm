@@ -43,4 +43,14 @@
     (test-equal "non-ASCII and wide characters; a line may break between ideographs"
       '("ŞŦŔĀŅĢĘ 世" "界") (region 0 0 2 10))))
 
+(with-test-screen (5 30)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [w (tui-label-new 0 0 1 10 #:text "hi")])
+    (test-equal "a label's text is a string" 'wrong-type-arg
+      (key (lambda () (tui-label-set-text! w 42))))
+    (test-equal "so the label still draws" 'no-error
+      (key (lambda () (tui-label-set-ellipsize! w #t))))))
+
 (test-end "tui-label")

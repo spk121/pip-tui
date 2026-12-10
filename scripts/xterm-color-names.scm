@@ -1109,10 +1109,11 @@
     (let ((Y (/ cY ref_Y))
 	  (Z (/ cZ ref_Z))
 	  (X (/ cX ref_X)))
+      ;; CIELAB's f, with CIE 15's exact constants.
       (define (transform1 a)
-	(if (> a 0.008856)
-	    (expt a (/ 1 3))
-	    (+ (* a 7.787) (/ 16 166))))
+	(if (> a 216/24389)
+	    (expt a 1/3)
+	    (/ (+ (* 24389/27 a) 16) 116)))
       (list
        (- (* 116 (transform1 Y)) 16)
        (* 500 (- (transform1 X) (transform1 Y)))

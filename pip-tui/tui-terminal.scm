@@ -15,6 +15,7 @@
   #:use-module (pip-tui event)
   #:use-module (pip-tui tui-widget)
   #:use-module (pip-tui tui-typewriter)
+  #:use-module (pip-tui typecheck)
   #:export (<tui-terminal>
             tui-terminal?
             tui-terminal-new
@@ -82,7 +83,17 @@ terminal when a link is chosen, and #:rate is in characters a second."
   (apply make <tui-terminal> #:y y #:x x #:height height #:width width
          #:text text properties))
 
+(define (check-completion-cb who cb)
+  (check-type who (lambda (f) (or (not f) (procedure? f))) cb "a procedure or #f"))
+
 (define-method (initialize (TT <tui-terminal>) initargs)
+  (check-type "tui-terminal-new" (lambda (t) (or (string? t) (procedure? t)))
+              (get-keyword #:text initargs "") "a string or a procedure")
+  (check-type "tui-terminal-new" (lambda (s) (memq s '(drawing control)))
+              (get-keyword #:state initargs 'drawing) "drawing or control")
+  (check-type "tui-terminal-new" (lambda (t) (or (not t) (real? t)))
+              (get-keyword #:draw-start-time initargs #f) "#f or a time, a real number")
+  (check-completion-cb "tui-terminal-new" (get-keyword #:completion-cb initargs #f))
   (let ([text (get-keyword #:text initargs "")])
     (next-method TT (if (procedure? text)
                         (append (list #:text (->string (text)) #:source text)
@@ -119,6 +130,7 @@ terminal when a link is chosen, and #:rate is in characters a second."
   (slot-ref TT 'completion-cb))
 
 (define (tui-terminal-set-completion-cb! TT func)
+  (check-completion-cb "tui-terminal-set-completion-cb!" func)
   (slot-set! TT 'completion-cb func))
 
 (define (tui-terminal-hotspot-cur TT)

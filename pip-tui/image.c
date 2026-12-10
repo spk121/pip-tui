@@ -97,6 +97,11 @@ image_load_png (SCM filename)
   memset (&image, 0, sizeof image);
   image.version = PNG_IMAGE_VERSION;
 
+  SCM_ASSERT_TYPE (scm_is_string (filename), filename, SCM_ARG1, "load-png", "string");
+  for (size_t i = 0; i < scm_c_string_length (filename); i++)
+    if (SCM_CHAR (scm_c_string_ref (filename, i)) == 0)
+      scm_misc_error ("load-png", "the file name has a NUL in it: ~S",
+                      scm_list_1 (filename));
   char *name = scm_to_locale_string (filename);
   int ok = png_image_begin_read_from_file (&image, name);
   free (name);
@@ -106,7 +111,11 @@ image_load_png (SCM filename)
 
   image.format = PNG_FORMAT_RGB;
   size_t size = PNG_IMAGE_SIZE (image);
+  /* The image is freed if making the bytevector throws.  */
+  scm_dynwind_begin (0);
+  scm_dynwind_unwind_handler ((void (*) (void *)) png_image_free, &image, 0);
   SCM bv = scm_c_make_bytevector (size);
+  scm_dynwind_end ();
   /* Transparency is not handled: an image with alpha is composed onto
      black.  */
   png_color black = { 0, 0, 0 };
@@ -157,6 +166,8 @@ coverage (int i, int m, int n, int *first, double *w)
 static SCM
 image_resize (SCM pixels, SCM sw, SCM sh, SCM snew_w, SCM snew_h)
 {
+  SCM_ASSERT_TYPE (scm_is_bytevector (pixels), pixels, SCM_ARG1, "image-resize",
+                   "bytevector");
   int w = scm_to_int (sw), h = scm_to_int (sh);
   int nw = scm_to_int (snew_w), nh = scm_to_int (snew_h);
   if (w < 1 || h < 1 || nw < 1 || nh < 1)
@@ -166,6 +177,9 @@ image_resize (SCM pixels, SCM sw, SCM sh, SCM snew_w, SCM snew_h)
                     scm_list_2 (sw, sh));
   const uint8_t *src = (const uint8_t *) SCM_BYTEVECTOR_CONTENTS (pixels);
 
+  /* The result first: once the buffers below are made, nothing may
+     throw until they are freed.  */
+  SCM out = scm_c_make_bytevector ((size_t) nw * nh * 3);
   size_t wmax = (w > h ? w : h) / (nw < nh ? nw : nh) + 3;
   double *wt = malloc (wmax * sizeof *wt);
   float *tmp = malloc ((size_t) nw * h * 3 * sizeof *tmp);
@@ -196,7 +210,6 @@ image_resize (SCM pixels, SCM sw, SCM sh, SCM snew_w, SCM snew_h)
     }
 
   /* Down, into the result.  */
-  SCM out = scm_c_make_bytevector ((size_t) nw * nh * 3);
   uint8_t *dst = (uint8_t *) SCM_BYTEVECTOR_CONTENTS (out);
   for (int y = 0; y < nh; y++)
     {
@@ -248,6 +261,10 @@ pattern_codepoint (int p)
 static SCM
 image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
 {
+  SCM_ASSERT_TYPE (scm_is_bytevector (pixels), pixels, SCM_ARG1, "image->sextants",
+                   "bytevector");
+  SCM_ASSERT_TYPE (scm_is_bytevector (palette), palette, SCM_ARG4, "image->sextants",
+                   "bytevector");
   int w = scm_to_int (sw), h = scm_to_int (sh);
   if (w < 1 || h < 1)
     scm_out_of_range ("image->sextants", scm_list_2 (sw, sh));
@@ -266,7 +283,8 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
   for (int c = 0; c < n; c++)
     rgb_to_lab (pal + 3 * c, pal_lab[c]);
 
-  int cols = (w + 1) / 2, rows = (h + 2) / 3;
+  /* Not (w + 1) / 2, which overflows at INT_MAX.  */
+  int cols = w / 2 + w % 2, rows = h / 3 + (h % 3 != 0);
   size_t cells = (size_t) cols * rows;
   SCM s_cp = scm_make_u32vector (scm_from_size_t (cells), SCM_INUM0);
   SCM s_fg = scm_make_u8vector (scm_from_size_t (cells), SCM_INUM0);
@@ -396,6 +414,10 @@ static SCM
 image_color_distance2 (SCM a, SCM b)
 {
   uint8_t ra[3], rb[3];
+  if (scm_ilength (a) != 3)
+    scm_wrong_type_arg_msg ("color-distance2", 1, a, "a list of three bytes");
+  if (scm_ilength (b) != 3)
+    scm_wrong_type_arg_msg ("color-distance2", 2, b, "a list of three bytes");
   for (int c = 0; c < 3; c++)
     {
       ra[c] = scm_to_uint8 (scm_list_ref (a, scm_from_int (c)));

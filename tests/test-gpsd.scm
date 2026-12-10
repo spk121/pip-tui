@@ -249,4 +249,14 @@
                                           (poll-line tpv-3d))))))
             'mode))
 
+(define (gpsd-error-key thunk)
+  (catch #t (lambda () (thunk) 'no-error) (lambda (key . args) key)))
+
+(test-equal "the port is a number" 'wrong-type-arg
+  (gpsd-error-key (lambda () (gpsd-available? #:port "2947"))))
+(test-equal "from 1 to 65535" 'out-of-range
+  (gpsd-error-key (lambda () (gpsd-fix #:port 70000))))
+(test-equal "the timeout is not negative" 'out-of-range
+  (gpsd-error-key (lambda () (gpsd-fix #:timeout -1))))
+
 (test-end "gpsd")
