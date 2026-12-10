@@ -79,6 +79,7 @@ typedef struct {
   ae_tune *tune;                /* referenced */
   int64_t pos;
   int64_t next;                 /* the index of the next note to start */
+  int64_t seek;                 /* a start not yet committed, or -1 */
   ae_tune_voice v[AE_TUNE_VOICES];
 } ae_tune_reader;
 

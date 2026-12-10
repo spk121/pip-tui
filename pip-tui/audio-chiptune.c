@@ -273,23 +273,19 @@ voice_next (ae_tune_voice *v)
 /****************************************************************/
 /* Reading */
 
-void
-ae_tune_reader_open (ae_tune_reader *r, ae_tune *t, int64_t start)
+/* Start the notes of R's tune that have started by START, the last on
+   each voice, and render them up to START, so that they go on as they
+   would have.  START must be committed, so that no note can be added
+   among those started.  The tune is locked.  */
+static void
+reader_seek (ae_tune_reader *r, int64_t start)
 {
-  memset (r, 0, sizeof *r);
-  ae_tune_ref (t);
-  r->tune = t;
-  r->pos = start;
-  pthread_mutex_lock (&t->lock);
-  /* The notes that have started by START, the last on each voice...  */
+  ae_tune *t = r->tune;
   while (r->next < t->n && t->notes[r->next].start < start)
     {
       voice_start (&r->v[t->notes[r->next].voice], &t->notes[r->next]);
       r->next++;
     }
-  pthread_mutex_unlock (&t->lock);
-  /* ...are rendered up to START, so that they go on as they would
-     have.  */
   for (int i = 0; i < AE_TUNE_VOICES; i++)
     if (r->v[i].active)
       {
@@ -300,6 +296,24 @@ ae_tune_reader_open (ae_tune_reader *r, ae_tune *t, int64_t start)
           while (skip-- > 0)
             voice_next (&r->v[i]);
       }
+}
+
+void
+ae_tune_reader_open (ae_tune_reader *r, ae_tune *t, int64_t start)
+{
+  memset (r, 0, sizeof *r);
+  ae_tune_ref (t);
+  r->tune = t;
+  r->pos = start;
+  r->seek = -1;
+  pthread_mutex_lock (&t->lock);
+  /* Notes may still be added before a START past the commit point: the
+     seek waits until START is committed (ae_tune_read).  */
+  if (start <= t->commit)
+    reader_seek (r, start);
+  else
+    r->seek = start;
+  pthread_mutex_unlock (&t->lock);
 }
 
 void
@@ -317,6 +331,11 @@ ae_tune_read (ae_tune_reader *r, float *out, long max)
   long done = 0;
 
   pthread_mutex_lock (&t->lock);
+  if (r->seek >= 0 && r->seek <= t->commit)
+    {
+      reader_seek (r, r->seek);
+      r->seek = -1;
+    }
   limit = r->pos + max;
   if (limit > t->commit)
     limit = t->commit;

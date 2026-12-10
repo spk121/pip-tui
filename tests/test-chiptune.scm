@@ -158,6 +158,24 @@ the clock, and return the levels heard, each once, leaving out fades."
                         changes))
               (<= 19 changes 21))))))
 
+  ;; A reader that starts past the commit point waits for it, so that it
+  ;; starts the notes added before its start as they would have played.
+  (let ((t (make-tune)))
+    (dc t 0 0 1 1)
+    (dc t 2 0.05 0.25 1)
+    (tune-commit! t 1/10)
+    (let ((bv (ct-music (chiptune-source t #:start 3/10) 100)))
+      (test-equal "a reader past the commit point waits" 0.0 (ct-left bv 50)))
+    (dc t 1 0.2 0.15 0.5)
+    (dc t 3 0.25 0.5 0.25)
+    (tune-commit! t 1)
+    (%audio-feed)
+    (let ((bv (%audio-render 'music 4800)))
+      (test-equal "then plays the notes added before its start" 0.4375
+        (ct-left bv 1000))
+      (test-equal "for as long as they would have played" 0.3125
+        (ct-left bv 3000))))
+
   ;; Song files.
   (let* ((path (ct-file "march.chip" "
 ;; A test song.
