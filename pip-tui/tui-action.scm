@@ -95,10 +95,13 @@ screen and return it, or return #f if none arrived."
   (let ([c (getch (stdscr))])
     (cond
      [(eqv? c KEY_RESIZE) (resize-event-new '())]
+     ;; getmouse gives #f for a mouse report ncurses could not read.
      [(eqv? c KEY_MOUSE)
       (let ([m (getmouse)])
-        (run-input-hook m)
-        (mouse-event-new m))]
+        (and m
+             (begin
+               (run-input-hook m)
+               (mouse-event-new m))))]
      [(or (char? c) (integer? c))
       (run-input-hook c)
       (kbd-event-new c)]
