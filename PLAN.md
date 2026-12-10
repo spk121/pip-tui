@@ -2,6 +2,8 @@
 
 This plan brings pip-tui from its 2016 pre-alpha state to a usable
 widget library. Plain TUI elements come first; multimedia comes last.
+Applications built on it, such as a blog engine or a music player,
+belong in repositories of their own that use pip-tui as a library.
 `TODO.org` keeps the original per-widget design notes.
 
 ## State as of 2016
@@ -198,8 +200,8 @@ Phase 3 is complete; it ends at version 0.1.2.
 
 ## Phase 4: Multimedia (last)
 
-- [ ] Image widget: wrap `pip-image` and the PNG loader on the shared
-      widget base; test dithering and palettes.
+- [x] Images: `(pip-tui image)` and `(pip-tui tui-image)`, which
+      replace `pip-image` and the PNG loader.
   - [x] A new image module, `(pip-tui image)`, starting over from
         `pip_png.c` and `pip-image.scm`: PNGs load as 8-bit RGB
         through libpng's simplified API, shrink by averaging in linear
@@ -275,9 +277,9 @@ Phase 3 is complete; it ends at version 0.1.2.
         http stream has every sound at its frequency and time.  A
         server that took the connection but never set up a stream made
         `audio-open` wait for ever; it now gives up after 5 seconds.
-- [ ] Sound effects: wire up the sounds described in `TODO.org`
-      (terminal key clicks, the drive-grind startup, button hover and
-      click, Pip-Boy clicks).
+- [ ] Sound effects: wire up the sounds described in `TODO.org`.
+      Still to do: the drive grinding as a terminal starts typing, and
+      a sound for hovering over and pressing a button.
   - [x] Key clicks on user input: `input-hook` in `(pip-tui
         tui-action)` runs for each key and mouse button press that the
         main loop or `tui-form-run` reads, and `keyclick-attach!` /
@@ -286,8 +288,11 @@ Phase 3 is complete; it ends at version 0.1.2.
   - [x] Tab clicks: `notebook-change-hook` in `(pip-tui tui-notebook)`
         runs on each change of page, and `tabclick-attach!` /
         `tabclick-detach!` hang a sound on it.
-- [ ] Radio: play a list of sound files as an in-game radio station,
-      then stream online stations (see the open question below).
+  - [x] Type clicks: `typewriter-hook` in `(pip-tui tui-typewriter)`
+        runs as a typewriter or terminal types, and
+        `typeclick-attach!` / `typeclick-detach!` hang a tick on it.
+- [x] Radio: `(pip-tui radio)` plays stations of sound files,
+      chiptunes and online streams (through ffmpeg) as the music.
   - [x] Static between stations: `radio-set-static!` and
         `radio-tune!`'s `#:static`, with `static-tune` built in.
         `tests/test-radio.scm` checks it.
@@ -577,12 +582,6 @@ with its events, and the music stream does not run dry.
 The old API, `tone`, `noise`, `Beep` and `pulseaudio-set-write-cb!`
 with its numbered channels, is replaced, and its module
 `(pip-tui pulseaudio)` removed; `pulseaudio-demo` became `audio-demo`.
-
-## Phase 5: Applications
-
-- [ ] Retro-futurist blog engine (needs Form, Text Entry, database).
-- [ ] Radio and music player (needs the music loop).
-- [ ] Security camera control (needs Image).
 
 ## Status of Phase 0
 
