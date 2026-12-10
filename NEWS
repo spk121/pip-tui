@@ -40,6 +40,9 @@ pip-tui NEWS                                              -*- outline -*-
   in (pip-tui audio) hangs a click on it, a tick from the chiptune
   generator or any sample, and keyclick-detach! takes it off again.
   tui-text-entry-demo clicks as you type.
+- tui-notebook runs notebook-change-hook on each change of page, and
+  tabclick-attach! in (pip-tui audio) hangs a clunk on it, or any
+  sample; tabclick-detach! takes it off.
 
 * Version 0.1.2 (end of Phase 3; not an official release)
 

@@ -255,6 +255,9 @@ Phase 3 is complete; it ends at version 0.1.2.
         main loop or `tui-form-run` reads, and `keyclick-attach!` /
         `keyclick-detach!` in `(pip-tui audio)` hang a click on it.
         `tests/test-tui-keyclick.scm` checks it.
+  - [x] Tab clicks: `notebook-change-hook` in `(pip-tui tui-notebook)`
+        runs on each change of page, and `tabclick-attach!` /
+        `tabclick-detach!` hang a sound on it.
 - [ ] Radio: play a list of sound files as an in-game radio station,
       then stream online stations (see the open question below).
 

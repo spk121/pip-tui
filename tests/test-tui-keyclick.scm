@@ -1,5 +1,6 @@
 ;;; Tests of the input hook of (pip-tui tui-action) and the key clicks
-;;; that (pip-tui audio) attaches to it.  The engine is driven by hand,
+;;; that (pip-tui audio) attaches to it, and of the tab clicks it
+;;; attaches to (pip-tui tui-notebook)'s notebook-change-hook.  The engine is driven by hand,
 ;;; and no screen is needed: the input is given to run-input-hook as
 ;;; getch and getmouse would give it.  The clicks need the piptui-audio
 ;;; extension, and are skipped without it.
@@ -9,6 +10,7 @@
              (rnrs bytevectors)
              (ncurses curses)
              (pip-tui tui-action)
+             (pip-tui tui-notebook)
              (pip-tui audio))
 
 (test-begin "tui-keyclick")
@@ -85,7 +87,27 @@
     (test-assert "and the main loop's is left alone"
       (null? (hook->list input-hook)))
     (keyclick-detach!)
-    (test-assert "detach takes it off that hook" (null? (hook->list h)))))
+    (test-assert "detach takes it off that hook" (null? (hook->list h))))
+
+  ;; Tab clicks.
+  (define (kc-tab-clicks?)
+    (%audio-render 'effects 4800)
+    (run-hook notebook-change-hook 1 "World Map" #f)
+    (kc-loud? (%audio-render 'effects 2400)))
+  (test-assert "a page change is silent before" (not (kc-tab-clicks?)))
+  (tabclick-attach!)
+  (test-assert "tabclick-attach!" (tabclick-attached?))
+  (test-assert "the tab click is rendered" (sample-loaded? 'tabclick))
+  (test-assert "a page change clicks" (kc-tab-clicks?))
+  (test-assert "but a key does not" (not (kc-clicks? #\a)))
+  (keyclick-attach!)
+  (test-assert "key and tab clicks can both be attached"
+    (and (kc-clicks? #\a) (kc-tab-clicks?)))
+  (keyclick-detach!)
+  (test-assert "detaching one leaves the other" (kc-tab-clicks?))
+  (tabclick-detach!)
+  (test-assert "tabclick-detach!" (not (tabclick-attached?)))
+  (test-assert "a page change is silent after" (not (kc-tab-clicks?))))
 
 (if (audio-available?)
     (kc-run-tests)

@@ -18,6 +18,8 @@
 ;;;
 ;;; (keyclick-attach!) makes each key and mouse press click, through
 ;;; the TUI main loop's input-hook, and (keyclick-detach!) stops it.
+;;; (tabclick-attach!) and (tabclick-detach!) do the same for each
+;;; change of a notebook's page.
 ;;;
 ;;; Music and voice play sources, made with file-source; stream-source,
 ;;; which plays an online stream through ffmpeg, or command-source for
@@ -88,6 +90,9 @@
             keyclick-attach!
             keyclick-detach!
             keyclick-attached?
+            tabclick-attach!
+            tabclick-detach!
+            tabclick-attached?
 
             loop-start!
             loop-stop!
@@ -358,24 +363,57 @@ effects stream will play."
   (->seconds (%effects-time)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Key clicks
+;; Key clicks and tab clicks
 
-;; The procedure on the input hook that plays the click, while one is
-;; attached, and the hook it is on.
-(define keyclick #f)
-(define keyclick-hook #f)
+;; A sound on a hook: a procedure on the hook that plays a sample.
+;; Each kind of sound, keyclick or tabclick, is on at most one hook at
+;; a time; this holds (KIND HOOK . PROCEDURE) for those attached.
+(define hook-sounds '())
 
-(define (main-loop-input-hook)
-  ;; The TUI main loop's input-hook.
-  (module-ref (resolve-interface '(pip-tui tui-action)) 'input-hook))
+(define (ui-hook module name)
+  ;; A hook of a TUI module, resolved only when it is wanted, so that
+  ;; this module loads without ncurses.
+  (module-ref (resolve-interface module) name))
 
-(define (render-keyclick! name)
-  ;; A short 5 kHz tick from the chiptune generator.
+(define (render-tune! name . notes)
+  ;; Render NOTES, each the arguments of tune-note! after the tune, as
+  ;; the sample NAME.
   (let ((t (make-tune)))
-    (tune-note! t 0 0 #:freq 5000 #:attack 0.01 #:decay 0.001 #:sustain 0.01
-                #:release 0.01 #:level 0.5 #:sustain-level 0.4)
+    (for-each (lambda (n) (apply tune-note! t n)) notes)
     (tune-end! t)
     (sample-render! name t)))
+
+(define (render-keyclick! name)
+  ;; A short 5 kHz tick.
+  (render-tune! name '(0 0 #:freq 5000 #:attack 0.01 #:decay 0.001 #:sustain 0.01
+                         #:release 0.01 #:level 0.5 #:sustain-level 0.4)))
+
+(define (render-tabclick! name)
+  ;; A lower, heavier clunk: a falling square wave over a burst of
+  ;; noise, like a dial turning a notch.
+  (render-tune! name
+                '(0 0 #:freqs (1600 700 500 500) #:attack 0.002 #:decay 0.03
+                    #:sustain 0 #:release 0.02 #:level 0.5 #:sustain-level 0.3)
+                '(1 0 #:freq 3000 #:noise #t #:attack 0.001 #:decay 0.015
+                    #:sustain 0 #:release 0.01 #:level 0.4 #:sustain-level 0.2)))
+
+(define (hook-sound-attach! kind hook default-hook default-sample render
+                            sample volume pan who)
+  (hook-sound-detach! kind)
+  (unless (sample-loaded? sample)
+    (if (eq? sample default-sample)
+        (render sample)
+        (sample-ref sample who)))
+  (let ((hook (or hook (default-hook)))
+        (proc (lambda args (effect-play! sample #:volume volume #:pan pan))))
+    (add-hook! hook proc)
+    (set! hook-sounds (acons kind (cons hook proc) hook-sounds))))
+
+(define (hook-sound-detach! kind)
+  (let ((entry (assq kind hook-sounds)))
+    (when entry
+      (remove-hook! (cadr entry) (cddr entry))
+      (set! hook-sounds (filter (lambda (e) (not (eq? (car e) kind))) hook-sounds)))))
 
 (define* (keyclick-attach! #:key (sample 'keyclick) (volume 2) (pan 0) hook)
   "Make each key the user presses, and each mouse button press, play
@@ -384,26 +422,36 @@ them.  The sample 'keyclick, if it is not loaded, is rendered as a
 short tick.  The clicks come from HOOK, which defaults to the TUI main
 loop's input-hook, so they sound for input that the main loop and
 tui-form-run read.  A click attached before is detached first."
-  (keyclick-detach!)
-  (unless (sample-loaded? sample)
-    (if (eq? sample 'keyclick)
-        (render-keyclick! sample)
-        (sample-ref sample "keyclick-attach!")))
-  (let ((hook (or hook (main-loop-input-hook)))
-        (proc (lambda (input) (effect-play! sample #:volume volume #:pan pan))))
-    (add-hook! hook proc)
-    (set! keyclick proc)
-    (set! keyclick-hook hook)))
+  (hook-sound-attach! 'keyclick hook
+                      (lambda () (ui-hook '(pip-tui tui-action) 'input-hook))
+                      'keyclick render-keyclick!
+                      sample volume pan "keyclick-attach!"))
 
 (define (keyclick-detach!)
   "Stop the clicks that keyclick-attach! started, if any."
-  (when keyclick
-    (remove-hook! keyclick-hook keyclick)
-    (set! keyclick #f)
-    (set! keyclick-hook #f)))
+  (hook-sound-detach! 'keyclick))
 
 (define (keyclick-attached?)
-  (and keyclick #t))
+  (and (assq 'keyclick hook-sounds) #t))
+
+(define* (tabclick-attach! #:key (sample 'tabclick) (volume 1) (pan 0) hook)
+  "Make each change of a notebook's page play the sample SAMPLE as an
+effect, at VOLUME and PAN.  The sample 'tabclick, if it is not loaded,
+is rendered as a short clunk.  The sound comes from HOOK, which
+defaults to (pip-tui tui-notebook)'s notebook-change-hook, so it sounds
+however the page changes: by key, by click, or by the program.  A
+sound attached before is detached first."
+  (hook-sound-attach! 'tabclick hook
+                      (lambda () (ui-hook '(pip-tui tui-notebook) 'notebook-change-hook))
+                      'tabclick render-tabclick!
+                      sample volume pan "tabclick-attach!"))
+
+(define (tabclick-detach!)
+  "Stop the sound that tabclick-attach! started, if any."
+  (hook-sound-detach! 'tabclick))
+
+(define (tabclick-attached?)
+  (and (assq 'tabclick hook-sounds) #t))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Loops

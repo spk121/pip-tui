@@ -54,6 +54,8 @@
 ;;;
 ;;; When the page changes, the notebook sends the symbolic action
 ;;;   (notebook-change INDEX LABEL NOTEBOOK)
+;;; and runs notebook-change-hook with INDEX, LABEL and NOTEBOOK at
+;;; once.  (pip-tui audio)'s tabclick-attach! makes a sound on it.
 
 ;;; Properties, in addition to those of <tui-widget>:
 ;;; tab-position   'bottom or 'top
@@ -78,6 +80,7 @@
   #:export (<tui-notebook>
             tui-notebook?
             tui-notebook-new
+            notebook-change-hook
             tui-notebook-attach!
             tui-notebook-current
             tui-notebook-set-current!
@@ -95,6 +98,9 @@
             tui-notebook-line-color
             tui-notebook-set-line-color!
             tui-notebook-bar-height))
+
+;; Run with the index, label and notebook of each page change.
+(define notebook-change-hook (make-hook 3))
 
 ;; A page is a label and a list of widgets.  While a notebook is
 ;; attached to an action map, a page that is not shown also keeps the
@@ -258,9 +264,9 @@ NB) if the page changed."
         (put-away-focus! nb (list-ref (pages nb) old))
         (bring-back-focus! nb (list-ref (pages nb) i)))
       (widget-render! nb)
-      ;; In the future, changing the page should make a click noise.
-      (enqueue-symbolic-action 'notebook-change
-                               (list i (slot-ref (list-ref (pages nb) i) 'label) nb)))))
+      (let ([label (slot-ref (list-ref (pages nb) i) 'label)])
+        (run-hook notebook-change-hook i label nb)
+        (enqueue-symbolic-action 'notebook-change (list i label nb))))))
 
 (define (tui-notebook-add-page! nb label widgets)
   "Add a page with LABEL and WIDGETS after the last page of the
