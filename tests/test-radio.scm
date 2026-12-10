@@ -50,6 +50,8 @@ return its path."
 (define s1 (write-wav "s1.wav" 2400 0.25))
 (define s2 (write-wav "s2.wav" 1200 0.125))
 (define missing (string-append dir "/missing.wav"))
+;; Static: 0.05 s at 1/16.
+(define st-wav (write-wav "st.wav" 2400 0.0625))
 (define playlist-length 7/40)
 
 (define radio-now 0)
@@ -70,7 +72,7 @@ once, leaving out the steps of fades."
           (%audio-feed)
           (let ((v (left bv 50)))
             (loop (- left-to-play 100)
-                  (if (or (not (memv v '(0.0 0.125 0.25 0.5)))
+                  (if (or (not (memv v '(0.0 0.0625 0.125 0.25 0.5)))
                           (and (pair? acc) (= v (car acc))))
                       acc
                       (cons v acc))))))))
@@ -168,6 +170,60 @@ once, leaving out the steps of fades."
     (test-eq "radio-off!" #f (radio-station))
     (test-equal "keeps the place" 0 (car (station-place a)))))
 
+  ;; Static before a station.
+  (test-equal "there is no static at first" #f (radio-static))
+  (test-assert "the built-in static is about 0.6 s long"
+    (let ((len (tune-length (static-tune)))) (< 1/2 len 7/10)))
+  (test-error "static must have a known length" #t
+    (radio-set-static! "http://example.com/stream"))
+  (test-error "and be readable" #t (radio-set-static! missing))
+  (radio-set-static! #t)
+  (test-equal "radio-set-static! #t" #t (radio-static))
+
+  (fresh!)
+  (radio-set-static! st-wav)
+  (test-equal "radio-static" st-wav (radio-static))
+  (let ((a (make-station "A" (list s0 s1 s2)))
+        (b (make-station "B" (list s2 s1 s0))))
+    (radio-tune! a #:fade 0)
+    (%audio-feed)
+    (test-equal "turning the radio on plays static, then the station"
+      '(0.0625 0.5) (levels 3000))
+    (test-equal "the station's place is kept while static plays" 0
+      (car (station-place a)))
+    (radio-tune! b #:fade 0)
+    (%audio-feed)
+    (test-equal "so does changing station, with no gap"
+      '(0.0625 0.125 0.25) (levels 4000))
+    (radio-skip! #:fade 0)
+    (%audio-feed)
+    (test-equal "skipping a song plays no static" '(0.5) (levels 1000))
+    (radio-tune! a #:fade 0 #:static #f)
+    (%audio-feed)
+    (test-equal "nor does #:static #f" '(0.5) (levels 1000))
+    (radio-tune! b #:fade 0 #:static #t)
+    (%audio-feed)
+    (let ((bv (%audio-render 'music 24000)))
+      (test-assert "#:static #t plays the built-in static, which is heard"
+        (let loop ((i 0) (peak 0))
+          (if (< i 24000)
+              (loop (1+ i) (max peak (abs (left bv i))))
+              (and (> peak 0.1)
+                   ;; and is not station B's song
+                   (not (= (left bv 12000) 0.125))))))))
+
+  ;; A live station is joined where it will be when the static ends:
+  ;; 0.05 s into song 0, so song 1 follows after 0.05 s of it.
+  (fresh!)
+  (set! radio-now 0)
+  (let ((st (make-station "L" (list s0 s1 s2) #:mode 'live #:clock radio-clock)))
+    (radio-tune! st #:fade 0)
+    (%audio-feed)
+    (test-equal "a live station is joined after the static"
+      '(0.0625 0.5 0.25) (levels 5400)))
+  (radio-set-static! #f)
+  (fresh!)
+
 (if (audio-available?)
     (run-tests)
     (begin
@@ -177,7 +233,7 @@ once, leaving out the steps of fades."
 (for-each (lambda (f)
             (let ((p (string-append dir "/" f)))
               (when (file-exists? p) (delete-file p))))
-          '("s0.wav" "s1.wav" "s2.wav"))
+          '("s0.wav" "s1.wav" "s2.wav" "st.wav"))
 (rmdir dir)
 
 (test-end "radio")

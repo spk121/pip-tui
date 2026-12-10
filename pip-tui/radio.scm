@@ -36,6 +36,17 @@
 ;;; Other songs whose length cannot be known are left out: files that
 ;;; cannot be read, or whose header does not say, and tunes with no end.
 ;;;
+;;; Static can play before a station, as when a real radio is tuned,
+;;; both on changing station and on first turning the radio on:
+;;;
+;;;   (radio-set-static! #t)          ; the built-in static-tune
+;;;   (radio-set-static! "hiss.wav")  ; or any song of known length
+;;;   (radio-tune! jazz #:static #f)  ; or none, this once
+;;;
+;;; The static plays as the music, and the station's song is queued to
+;;; follow it with no gap.  A live station is joined where it will be
+;;; when the static ends.  Skipping a song plays no static.
+;;;
 ;;; The radio queues each song as the one before starts, so that they
 ;;; play with no gap, and it learns that one has started from the
 ;;; engine's events.  So it needs the events taken: the action from
@@ -59,7 +70,10 @@
             radio-tune!
             radio-skip!
             radio-off!
-            radio-station))
+            radio-station
+            radio-static
+            radio-set-static!
+            static-tune))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Stations
@@ -155,12 +169,12 @@ that cannot be read, and songs of unknown length on a live station."
 (define (next-index station i)
   (modulo (1+ i) (song-count station)))
 
-(define (live-offset station)
-  "Where the live STATION is in its playlist now, from 0 up to its
-length."
+(define* (live-offset station #:optional (ahead 0))
+  "Where the live STATION is in its playlist now, or AHEAD seconds from
+now, from 0 up to its length."
   (let ((len (station-length station))
         (t (+ (- ((station-clock station)) (station-epoch station))
-              (station-shift station))))
+              (station-shift station) ahead)))
     ;; Exact, and right however many times round the playlist T is.
     (- t (* len (floor (/ t len))))))
 
@@ -170,8 +184,8 @@ length."
         (cons i (- offset (vector-ref (starts station) i)))
         (loop (1- i)))))
 
-(define (live-place station)
-  (let ((place (offset->place station (live-offset station))))
+(define* (live-place station #:optional (ahead 0))
+  (let ((place (offset->place station (live-offset station ahead))))
     ;; With an inexact clock, the offset can round to the very end.
     (if (>= (cdr place) (duration station (car place)))
         (cons (next-index station (car place)) 0)
@@ -197,12 +211,13 @@ length."
          (let ((i (assv-ref ids (car pos))))
            (and i (cons i (cdr pos)))))))
 
-(define (station-place station)
+(define* (station-place station #:optional (ahead 0))
   "Return STATION's place as (INDEX . SECONDS), where INDEX counts the
-songs of (station-songs STATION) from 0, or #f if it has none."
+songs of (station-songs STATION) from 0, or #f if it has none.  For a
+live station, this is where it will be AHEAD seconds from now."
   (cond
    ((zero? (song-count station)) #f)
-   ((eq? (station-mode station) 'live) (live-place station))
+   ((eq? (station-mode station) 'live) (live-place station ahead))
    ((and (eq? station current) (heard-place)))
    (else (saved-place station))))
 
@@ -226,26 +241,90 @@ songs of (station-songs STATION) from 0, or #f if it has none."
                                 #:fade fade)
                    (car place))))
 
-(define (start-station! fade)
-  (let ((place (station-place current)))
-    (if place
-        (play-place! place #:fade fade)
-        (begin
-          (music-stop! #:fade fade)
-          (set! ids '())
-          (set! playing #f)
-          (set! queued #f)))))
+(define (play-after-static! static place fade)
+  "Play STATIC, a source, then the current station from PLACE."
+  (set! ids '())
+  (set! playing #f)
+  (music-play! static #:fade fade)
+  (set! queued (remember! (music-queue! (song-at current (car place) (cdr place)))
+                          (car place))))
 
-(define* (radio-tune! station #:key (fade 0.01))
+(define* (start-station! fade #:optional static)
+  (let* ((ahead (if static (source-duration static) 0))
+         (place (station-place current ahead)))
+    (cond
+     ((and place static) (play-after-static! static place fade))
+     (place (play-place! place #:fade fade))
+     (else
+      (music-stop! #:fade fade)
+      (set! ids '())
+      (set! playing #f)
+      (set! queued #f)))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Static
+
+(define (static-tune)
+  "Return a tune of about 0.6 seconds of radio static: hiss in two
+bands, with crackles, that swells and fades away."
+  (let ((t (make-tune)))
+    (tune-note! t 0 0 #:freq 9000 #:noise #t #:attack 0.05 #:decay 0.1
+                #:sustain 0.3 #:release 0.15 #:level 0.7 #:sustain-level 0.5)
+    (tune-note! t 1 0 #:freqs '(1800 2600 1400 900) #:noise #t #:attack 0.08
+                #:decay 0.15 #:sustain 0.2 #:release 0.17 #:level 0.5
+                #:sustain-level 0.35)
+    ;; Crackles: short loud pops at uneven times.
+    (for-each (lambda (at f)
+                (tune-note! t 2 at #:freq f #:noise #t #:attack 0.001
+                            #:decay 0.012 #:sustain 0 #:release 0.008
+                            #:level 0.8 #:sustain-level 0.3))
+              '(0.04 0.11 0.19 0.23 0.34 0.41 0.47)
+              '(4000 6500 3000 7500 5000 3500 6000))
+    ;; A faint whistle, as of a carrier between stations.
+    (tune-note! t 3 0.1 #:freqs '(2400 1900 2100 1700) #:wave 'sine
+                #:attack 0.1 #:decay 0.15 #:sustain 0.1 #:release 0.15
+                #:level 0.15 #:sustain-level 0.1)
+    (tune-end! t)
+    t))
+
+(define static-src #f)                  ; the source of the static, or #f
+(define static-song #f)                 ; and what it was made from
+
+(define (static->source song who)
+  (let* ((src (song->source (if (eq? song #t) (static-tune) song)))
+         (d (and src (source-duration src))))
+    (unless (and d (positive? d))
+      (scm-error 'misc-error who
+                 "static must be a song of known length: ~S" (list song) #f))
+    src))
+
+(define (radio-static)
+  "Return what plays as static before a station: what was given to
+radio-set-static!, or #f for none."
+  static-song)
+
+(define (radio-set-static! song)
+  "Play SONG as static before each station the radio is tuned to, and
+before the first when the radio is turned on: #t for (static-tune), a
+song as a station takes, whose length is known, or #f for none."
+  (set! static-src (and song (static->source song "radio-set-static!")))
+  (set! static-song song))
+
+(define* (radio-tune! station #:key (fade 0.01) (static 'default))
   "Tune the radio to STATION, fading out what played over FADE seconds,
-and play the station from its place."
+and play the station from its place.  STATIC, as radio-set-static!
+takes it, plays first; by default, what was set with radio-set-static!."
   (unless (eq? station current)
     (save-place!)
     ;; What plays is no longer the station's.
     (set! ids '())
     (set! current station)
     (set! failures 0)
-    (start-station! fade)))
+    (start-station! fade
+                    (cond
+                     ((eq? static 'default) static-src)
+                     (static (static->source static "radio-tune!"))
+                     (else #f)))))
 
 (define* (radio-skip! #:key (fade 0.01))
   "Start the station's next song now."

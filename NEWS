@@ -43,6 +43,12 @@ pip-tui NEWS                                              -*- outline -*-
 - tui-notebook runs notebook-change-hook on each change of page, and
   tabclick-attach! in (pip-tui audio) hangs a clunk on it, or any
   sample; tabclick-detach! takes it off.
+- The radio can play static before a station, on changing station
+  and on first turning on: radio-set-static! takes #t for the built-in
+  static-tune, a chiptune of hiss and crackle, or any song of known
+  length, and radio-tune! takes #:static for one tuning.  The station
+  follows the static with no gap, and a live station is joined where
+  it will be when the static ends.
 
 * Version 0.1.2 (end of Phase 3; not an official release)
 

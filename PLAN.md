@@ -260,6 +260,9 @@ Phase 3 is complete; it ends at version 0.1.2.
         `tabclick-detach!` hang a sound on it.
 - [ ] Radio: play a list of sound files as an in-game radio station,
       then stream online stations (see the open question below).
+  - [x] Static between stations: `radio-set-static!` and
+        `radio-tune!`'s `#:static`, with `static-tune` built in.
+        `tests/test-radio.scm` checks it.
 
 ## Audio design
 
