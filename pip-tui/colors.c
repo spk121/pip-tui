@@ -13,12 +13,13 @@ static inline double transform1 (double X)
   return 100.0 * (X / 12.92);
 }
 
+/* CIELAB's f, with CIE 15's exact constants, as lab_f in image.c.  */
 static inline double transform2 (double a)
 {
-  if (a > 0.008856)
+  if (a > 216.0 / 24389.0)
     return cbrt(a);
 
-  return a * 7.787 + 0.13793;
+  return (24389.0 / 27.0 * a + 16.0) / 116.0;
 }
 
 #define REFY 100.0
