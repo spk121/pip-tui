@@ -79,6 +79,9 @@ pip-tui NEWS                                              -*- outline -*-
   installed by `make` and `make install`.
 - Colour pairs are kept in a hash table, and when ncurses can make no
   more, the nearest pair already made is used.
+- *xterm-colors* in (pip-tui pip-colors) gives colours 0 to 15 xterm's
+  default values, such as #cd0000 for red and #e5e5e5 for white, as
+  (pip-tui image) does, in place of #800000 and #c0c0c0.
 - pip-boy-demo makes sound: its tabs clunk, and its RADIO page plays
   three chiptune stations, with static as it is tuned, at the volume
   its buttons set.

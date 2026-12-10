@@ -23,19 +23,19 @@
 (define *xterm-colors*
   '(
     (0  #x000000)
-    (1  #x800000)
-    (2  #x008000)			; DefaultGreen
-    (3  #x808000)
-    (4  #x000080)
-    (5  #x800080)
-    (6  #x008080)
-    (7  #xc0c0c0)			; Default White
+    (1  #xcd0000)
+    (2  #x00cd00)			; DefaultGreen
+    (3  #xcdcd00)
+    (4  #x0000ee)
+    (5  #xcd00cd)
+    (6  #x00cdcd)
+    (7  #xe5e5e5)			; Default White
 
-    (8  #x808080)
+    (8  #x7f7f7f)
     (9  #xff0000)
     (10  #x00ff00)			; Default Bright Green
     (11  #xffff00)
-    (12  #x0000ff)
+    (12  #x5c5cff)
     (13  #xff00ff)
     (14  #x00ffff)
     (15  #xffffff)			; Default Bright White

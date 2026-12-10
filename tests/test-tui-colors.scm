@@ -1,6 +1,8 @@
 ;;; Tests of the colour pairs of (pip-tui pip-colors).
 
-(use-modules (srfi srfi-64)
+(use-modules (srfi srfi-1)
+             (srfi srfi-64)
+             (rnrs bytevectors)
              (ncurses curses)
              (tests screen)
              (pip-tui pip-colors))
@@ -22,7 +24,26 @@
       (color-indices-get-color-pair-index fg bg)))
   (let ([p (color-indices-get-color-pair-index 196 255)])
     (test-assert "when no more pairs can be made, one is still given" (positive? p))
-    (test-equal "the one made whose colours are nearest" '(196 15) (pair-content p))
+    ;; 255 is #eeeeee, nearest of the backgrounds made to 7, #e5e5e5.
+    (test-equal "the one made whose colours are nearest" '(196 7) (pair-content p))
     (test-eqv "and given again" p (color-indices-get-color-pair-index 196 255))))
+
+(test-equal "the palette is xterm's default, as the image module's is"
+  ;; Each colour that differs, as (index ours theirs); none should.
+  '()
+  (let ([image-palette
+         (false-if-exception
+          (module-ref (resolve-interface '(pip-tui image)) 'xterm-palette))])
+    (if (not image-palette)
+        '()
+        (filter-map
+         (lambda (e)
+           (let* ([i (car e)]
+                  [theirs (+ (ash (bytevector-u8-ref image-palette (* 3 i)) 16)
+                             (ash (bytevector-u8-ref image-palette (+ 1 (* 3 i))) 8)
+                             (bytevector-u8-ref image-palette (+ 2 (* 3 i))))])
+             (and (not (= theirs (cadr e)))
+                  (list i (cadr e) theirs))))
+         *xterm-colors*))))
 
 (test-end "tui-colors")
