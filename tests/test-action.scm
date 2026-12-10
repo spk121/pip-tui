@@ -155,4 +155,16 @@
 (test-assert "idle-event?" (idle-event? (idle-event-new 1.0 0.1)))
 (test-equal "symbolic data" '(foo . 1) (event-get-data (symbolic-event-new 'foo 1)))
 
+;; Events and actions check their arguments; event predicates are #f
+;; for what is not an event.
+(test-equal "an event predicate is #f for a non-event" '(#f #f #f)
+  (list (kbd-event? 'x) (idle-event? 42) (symbolic-event? "s")))
+(test-assert "and #t for its own kind" (kbd-event? (kbd-event-new #\a)))
+(test-error "a key event's key is a character or a key code" #t (kbd-event-new "a"))
+(test-error "a symbolic event's name is a symbol" #t (symbolic-event-new "ping" '()))
+(test-error "an idle event's delta is not negative" #t (idle-event-new 10 -1))
+(test-error "an action's name is a string" #t (action-new 'a #t #f #f #f))
+(test-error "its enabled flag a boolean" #t (action-new "a" 'yes #f #f #f))
+(test-error "its callbacks procedures or #f" #t (action-new "a" #t #f 'cb #f))
+
 (test-end "action")

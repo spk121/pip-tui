@@ -31,7 +31,7 @@
 ;; state is updated.
 
 (define-record-type <action>
-  (action-new name
+  (%action-new name
               enabled
               state
               activate-cb
@@ -64,6 +64,17 @@
     ((_ val)
      (typecheck val 'action action?))))
 
+
+(define (action-new name enabled state activate-cb change-state-cb)
+  "An <action> called NAME, a string, enabled if ENABLED, a boolean,
+with STATE.  ACTIVATE-CB and CHANGE-STATE-CB are procedures, or #f for
+none."
+  (define (cb? x) (or (not x) (procedure? x)))
+  (check-type "action-new" string? name "a string")
+  (check-type "action-new" boolean? enabled "a boolean")
+  (check-type "action-new" cb? activate-cb "a procedure or #f")
+  (check-type "action-new" cb? change-state-cb "a procedure or #f")
+  (%action-new name enabled state activate-cb change-state-cb))
 
 (define (action-activate action target event)
   "If the <action> is enabled, call <action>'s ACTIVATE-CB callback
