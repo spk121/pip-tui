@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # The image pip-tui's CI builds and tests in: Ubuntu 24.04 with every
 # library pip-tui uses, guile-ncurses and guile-sqlite3 built from
 # spk121's forks, a sound server for the audio tests, ffmpeg for the
@@ -35,8 +36,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN sed -i -e 's/^# *\(sv_SE.UTF-8\)/\1/' -e 's/^# *\(de_DE.UTF-8\)/\1/' /etc/locale.gen \
     && locale-gen
 
+# ci/clone-dep NAME DIR clones spk121's NAME, with the token in the
+# build secret deps_token if there is one.
+COPY clone-dep /usr/local/bin/clone-dep
+
 ARG GUILE_NCURSES_REF=master
-RUN git clone https://github.com/spk121/guile-ncurses /tmp/guile-ncurses \
+RUN --mount=type=secret,id=deps_token,required=false \
+    clone-dep guile-ncurses /tmp/guile-ncurses \
     && cd /tmp/guile-ncurses \
     && git checkout "$GUILE_NCURSES_REF" \
     && ./bootstrap \
@@ -47,7 +53,8 @@ RUN git clone https://github.com/spk121/guile-ncurses /tmp/guile-ncurses \
     && rm -rf /tmp/guile-ncurses
 
 ARG GUILE_SQLITE3_REF=master
-RUN git clone https://github.com/spk121/guile-sqlite3 /tmp/guile-sqlite3 \
+RUN --mount=type=secret,id=deps_token,required=false \
+    clone-dep guile-sqlite3 /tmp/guile-sqlite3 \
     && cd /tmp/guile-sqlite3 \
     && git checkout "$GUILE_SQLITE3_REF" \
     && autoreconf -vi \

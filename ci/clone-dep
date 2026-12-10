@@ -1,0 +1,14 @@
+#!/bin/sh
+# clone-dep NAME DIR: clone https://github.com/spk121/NAME into DIR.
+# A private repository needs a token that can read it, in the file
+# /run/secrets/deps_token (a build secret) or in $DEPS_TOKEN.  The token
+# is passed in a header, so that it is not kept in DIR's git config.
+set -e
+token=${DEPS_TOKEN:-$(cat /run/secrets/deps_token 2>/dev/null || true)}
+if [ -n "$token" ]; then
+    auth=$(printf 'x-access-token:%s' "$token" | base64 -w0)
+    exec git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+        clone "https://github.com/spk121/$1" "$2"
+else
+    exec git clone "https://github.com/spk121/$1" "$2"
+fi

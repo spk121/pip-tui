@@ -22,12 +22,26 @@ jobs:
 
       # The image builds guile-ncurses and guile-sqlite3 from the heads
       # of these branches.  Passing their commits as build arguments
-      # makes the cached image rebuild when either moves.
+      # makes the cached image rebuild when either moves.  Where those
+      # repositories are private, the secret DEPS_TOKEN must hold a
+      # token that can read them.
       - name: Find the dependencies' commits
         id: deps
+        env:
+          DEPS_TOKEN: ${{ secrets.DEPS_TOKEN }}
         run: |
-          echo "guile_ncurses=$(git ls-remote https://github.com/spk121/guile-ncurses refs/heads/master | cut -f1)" >> "$GITHUB_OUTPUT"
-          echo "guile_sqlite3=$(git ls-remote https://github.com/spk121/guile-sqlite3 refs/heads/master | cut -f1)" >> "$GITHUB_OUTPUT"
+          auth=()
+          if [ -n "$DEPS_TOKEN" ]; then
+            auth=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$DEPS_TOKEN" | base64 -w0)")
+          fi
+          for dep in guile-ncurses guile-sqlite3; do
+            sha=$(git "${auth[@]}" ls-remote "https://github.com/spk121/$dep" refs/heads/master | cut -f1)
+            if [ -z "$sha" ]; then
+              echo "::error::Cannot read spk121/$dep: make it public, or set the secret DEPS_TOKEN to a token that can read it"
+              exit 1
+            fi
+            echo "${dep//-/_}=$sha" >> "$GITHUB_OUTPUT"
+          done
 
       - uses: docker/setup-buildx-action@v3
 
@@ -38,6 +52,8 @@ jobs:
           file: ci/Dockerfile
           tags: pip-tui-ci
           load: true
+          secrets: |
+            deps_token=${{ secrets.DEPS_TOKEN }}
           build-args: |
             GUILE_NCURSES_REF=${{ steps.deps.outputs.guile_ncurses }}
             GUILE_SQLITE3_REF=${{ steps.deps.outputs.guile_sqlite3 }}
