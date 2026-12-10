@@ -262,6 +262,46 @@ each pixel taking the nearer of the two."
                       #:colors '(1)))
   (test-error "and #:colors is a list of indices" #t
     (image->rendering (solid 2 3 '(0 0 0)) #:colors '()))
+  ;; Dithering.
+  (let ()
+    (define (srgb->linear v)
+      (let ((c (/ v 255.)))
+        (if (<= c 0.04045) (/ c 12.92) (expt (/ (+ c 0.055) 1.055) 2.4))))
+    (define (shown-pixels img r)
+      ;; The colour each pixel of IMG is shown in by R.
+      (append-map
+       (lambda (y)
+         (map (lambda (x)
+                (let* ((cell (rendering-ref r (quotient x 2) (quotient y 3)))
+                       (k (+ (logand x 1) (* 2 (remainder y 3))))
+                       (p (char-pattern (char->integer (car cell)))))
+                  (palette-ref xterm-palette (if (logbit? k p) (cadr cell) (caddr cell)))))
+              (iota (image-width img))))
+       (iota (image-height img))))
+    (define (mean-linear-blue img r)
+      (let ((px (shown-pixels img r)))
+        (/ (apply + (map (lambda (rgb) (srgb->linear (caddr rgb))) px))
+           (length px))))
+    (let ((img (solid 6 6 '(95 135 175))))
+      (test-equal "a colour of the palette is drawn the same, dithered or not"
+        (rendering-codepoints (image->rendering img))
+        (rendering-codepoints (image->rendering img #:dither? #t))))
+    ;; Blue 60 is between the palette's 0 and 95: one of them is drawn
+    ;; everywhere, but dithered, a mix of them that is as bright.
+    (let* ((img (solid 30 30 '(0 0 60)))
+           (want (srgb->linear 60))
+           (plain (mean-linear-blue img (image->rendering img)))
+           (dithered (mean-linear-blue img (image->rendering img #:dither? #t))))
+      (test-assert "undithered, a colour between the palette's is off"
+        (> (abs (- plain want)) 0.01))
+      (test-assert "dithered, it averages out"
+        (< (abs (- dithered want)) 0.002)))
+    (test-equal "an image of odd size is dithered, edges and all" '(3 3)
+      (let ((r (image->rendering (random-image 5 7 (seed->random-state 4)) #:dither? #t)))
+        (list (rendering-columns r) (rendering-rows r))))
+    (test-equal "image-renderings dithers too" '(large medium small)
+      (map car (image-renderings (solid 64 48 '(0 0 60)) #:dither? #t))))
+
   (test-error "a palette must be RGB triples" #t
     (image->rendering (solid 2 3 '(0 0 0)) #:palette (u8-list->bytevector '(1 2))))
 

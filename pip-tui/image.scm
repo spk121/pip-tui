@@ -300,11 +300,15 @@ character, foreground index and background index."
                 colors))))
 
 (define* (image->rendering image #:key (palette xterm-palette)
-                           (colors (default-colors palette)) source-size)
+                           (colors (default-colors palette)) dither?
+                           source-size)
   "Render IMAGE, at its own size, in sextant characters with the colours
 of PALETTE, a bytevector of 1 to 256 RGB triples: those whose indices
 are in the list COLORS, or every one if it is #f.  By default, that is
-xterm-portable-colors for xterm-palette, and every colour of another.  A cell is 2 pixels
+xterm-portable-colors for xterm-palette, and every colour of another.
+With DITHER?, what each cell's colours miss is spread over the cells
+to its right and below, by Floyd-Steinberg dithering in linear light, so
+that smooth shading is not drawn in bands, at the cost of some speckle.  A cell is 2 pixels
 across and 3 down; at the right and bottom edges, the image's last
 column and row are repeated to fill it.  SOURCE-SIZE, a list of a width
 and a height, is the size of the image IMAGE was shrunk from, if it was,
@@ -320,7 +324,8 @@ for rendering-cell->source."
     (apply %make-rendering
            (append ((engine '%image->sextants) (image-pixels image)
                     (image-width image) (image-height image) palette
-                    (and colors (u8-list->bytevector colors)))
+                    (and colors (u8-list->bytevector colors))
+                    (and dither? #t))
                    (list (image-width image) (image-height image))
                    source-size))))
 
@@ -332,11 +337,12 @@ for rendering-cell->source."
     (small 80 60)))
 
 (define* (image-renderings image #:key (palette xterm-palette)
-                           (colors (default-colors palette)) (cell-aspect 1/2))
+                           (colors (default-colors palette)) dither?
+                           (cell-aspect 1/2))
   "Return an alist of three renderings of IMAGE, large, medium and
 small, as rendering-sizes gives them: each of IMAGE shrunk to fit that
-size, and rendered with PALETTE and COLORS, as image->rendering takes
-them.  CELL-ASPECT is the width over the height of a character cell;
+size, and rendered with PALETTE, COLORS and DITHER?, as
+image->rendering takes them.  CELL-ASPECT is the width over the height of a character cell;
 the image is squashed as it is shrunk, so that it keeps its shape in
 cells of that shape.  A cell's pixels are a
 half of its width and a third of its height, so with 1/2 each is 3/4
@@ -351,6 +357,7 @@ as wide as tall."
                                               #:pixel-aspect pixel-aspect)
                                    #:palette palette
                                    #:colors colors
+                                   #:dither? dither?
                                    #:source-size (list (image-width image)
                                                        (image-height image)))))
          rendering-sizes)))
