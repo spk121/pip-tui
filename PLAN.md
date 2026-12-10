@@ -277,9 +277,7 @@ Phase 3 is complete; it ends at version 0.1.2.
         http stream has every sound at its frequency and time.  A
         server that took the connection but never set up a stream made
         `audio-open` wait for ever; it now gives up after 5 seconds.
-- [ ] Sound effects: wire up the sounds described in `TODO.org`.
-      Still to do: the drive grinding as a terminal starts typing, and
-      a sound for hovering over and pressing a button.
+- [x] Sound effects: wire up the sounds described in `TODO.org`.
   - [x] Key clicks on user input: `input-hook` in `(pip-tui
         tui-action)` runs for each key and mouse button press that the
         main loop or `tui-form-run` reads, and `keyclick-attach!` /
@@ -291,6 +289,13 @@ Phase 3 is complete; it ends at version 0.1.2.
   - [x] Type clicks: `typewriter-hook` in `(pip-tui tui-typewriter)`
         runs as a typewriter or terminal types, and
         `typeclick-attach!` / `typeclick-detach!` hang a tick on it.
+  - [x] The drive: `typewriter-start-hook` runs as a typewriter or
+        terminal starts to type, and `drivegrind-attach!` hangs the
+        sound of a disk drive seeking on it.
+  - [x] Buttons: `button-hover-hook` and `button-press-hook` in
+        `(pip-tui tui-button)` run as the pointer comes over a button
+        and as it is pressed, and `buttonhover-attach!` and
+        `buttonclick-attach!` hang a blip and a click on them.
 - [x] Radio: `(pip-tui radio)` plays stations of sound files,
       chiptunes and online streams (through ffmpeg) as the music.
   - [x] Static between stations: `radio-set-static!` and

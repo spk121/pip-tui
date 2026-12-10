@@ -1,5 +1,6 @@
-;; A terminal that types its text a character at a time, with a tick
-;; for each character, if there is a sound server.
+;; A terminal that types its text a character at a time, with the
+;; sound of a disk drive as it starts and a tick for each character,
+;; if there is a sound server.
 ;;
 ;; While it types, any key shows the rest at once.  When it has
 ;; finished, 1, 2 and 3 type an entry of the log and q quits.
@@ -24,6 +25,7 @@
 
 (audio-open)
 (typeclick-attach!)
+(drivegrind-attach!)
 
 (define greeting
   "PIP-TUI UNIFIED TERMINAL PROTOCOL V2.1
@@ -86,5 +88,6 @@ calming. I do not.\n\n> ")))
 
 (main-loop amap)
 (typeclick-detach!)
+(drivegrind-detach!)
 (audio-close)
 (endwin)

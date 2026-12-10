@@ -8,7 +8,8 @@
 ** DONE terminal
    Implemented as tui-terminal, a tui-typewriter with selectable links.
    A click or Enter shows all the text; typeclick-attach! makes the
-   sound for each character.  The hard-drive grinding is not done.
+   sound for each character, and drivegrind-attach! the hard-drive
+   grinding as it starts.
 
    Param: text maybe containing selectable links
 
@@ -24,8 +25,9 @@
 
    Returns the selected on-screen link, if any.
 ** DONE big dialog
-   Implemented as tui-dialog, with tui-button for its buttons.  The
-   hover and click sounds are not done.
+   Implemented as tui-dialog, with tui-button for its buttons;
+   buttonhover-attach! and buttonclick-attach! make the hover and
+   click sounds.
 
    Param: text button-one-text button-two-text
 

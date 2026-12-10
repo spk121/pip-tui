@@ -29,7 +29,8 @@
 ;;; A tui-terminal is a tui-typewriter, so it types its text as one
 ;;; does: wrapped at word boundaries first, scrolling up as it types
 ;;; past the bottom, waiting while it is hidden, running
-;;; typewriter-hook for the ticks of typeclick-attach!, and queueing
+;;; typewriter-start-hook and typewriter-hook for the drive and the
+;;; ticks of drivegrind-attach! and typeclick-attach!, and queueing
 ;;; (typewriter-done . TERMINAL) when it has typed everything.  Enter,
 ;;; or a click on it, shows the rest at once.
 ;;;
@@ -93,8 +94,10 @@ terminal when a link is chosen, and #:rate is in characters a second."
      [(eq? (get-keyword #:state initargs 'drawing) 'control)
       (tui-typewriter-finish! TT)]
      [(< start (now))
+      ;; Caught up with silently: that typing was not seen.
       (tui-typewriter-advance!
-       TT (inexact->exact (floor (* (- (now) start) (tui-typewriter-rate TT)))))])))
+       TT (inexact->exact (floor (* (- (now) start) (tui-typewriter-rate TT))))
+       #:silent #t)])))
 
 (define-method (widget-prepare! (TT <tui-terminal>))
   (let ([source (slot-ref TT 'source)])

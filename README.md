@@ -73,7 +73,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 
 | Example | Shows |
 | ------- | ----- |
-| `pip-boy-demo.scm` | A Pip-Boy-style app: notebook pages of menus, labels, progress bars, buttons, dialogs, a text entry and a text area, a status line, a menubar, and a form for the dweller's name; with a sound server, tabs clunk and the radio plays chiptune stations with static between them |
+| `pip-boy-demo.scm` | A Pip-Boy-style app: notebook pages of menus, labels, progress bars, buttons, dialogs, a text entry and a text area, a status line, a menubar, and a form for the dweller's name; with a sound server, tabs clunk, buttons blip and click, and the radio plays chiptune stations with static between them |
 | `tui-focus-demo.scm` | Two terminals and a menubar: Tab / Shift-Tab focus, resizing |
 | `tui-label-demo.scm` | Labels and a progress bar |
 | `tui-progress-bar-demo.scm` | Animated progress bars |
@@ -85,8 +85,8 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `tui-text-entry-demo.scm` | A one-line entry, a text area with Send and Cancel, and a form opened with a button; keys and mouse presses click when there is a sound server |
 | `tui-dialog-demo.scm` | Buttons that open dialogs with two, one and no buttons; focus, hover, modal dialogs |
 | `tui-menubar-demo.scm` | Menubar hotkeys (`x`, `y`, `z`, `f`, `b`) |
-| `tui-typewriter-demo.scm` | Text typed a character at a time, wrapped at word boundaries before it is typed and scrolling at the bottom, ticking for each character when there is a sound server; a key shows the rest at once |
-| `tui-terminal-demo.scm` | Text typed one character at a time, ticking when there is a sound server, then links to choose with ↑ / ↓ / Enter; Enter or a click shows the rest at once |
+| `tui-typewriter-demo.scm` | Text typed a character at a time, wrapped at word boundaries before it is typed and scrolling at the bottom, with a disk drive grinding as it starts and a tick for each character when there is a sound server; a key shows the rest at once |
+| `tui-terminal-demo.scm` | Text typed one character at a time, with a disk drive grinding as it starts and a tick for each character when there is a sound server, then links to choose with ↑ / ↓ / Enter; Enter or a click shows the rest at once |
 | `tui-label-resize.scm` | Labels being resized |
 | `highlight-test.scm` | Highlighting part of a label |
 | `color-table.scm`, `color-names-table.scm` | The 256-colour palette and its names |

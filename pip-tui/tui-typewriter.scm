@@ -11,6 +11,7 @@
             tui-typewriter?
             tui-typewriter-new
             typewriter-hook
+            typewriter-start-hook
 
             tui-typewriter-text
             tui-typewriter-set-text!
@@ -48,7 +49,10 @@
 ;;; Each time it types one or more graphic (non-space) characters, it
 ;;; runs typewriter-hook with the widget and a string of the characters
 ;;; typed since the last time.  (pip-tui audio)'s typeclick-attach!
-;;; puts a tick on this hook.
+;;; puts a tick on this hook.  When it starts typing, from the
+;;; beginning of its text or after it had typed everything and was
+;;; given more, it first runs typewriter-start-hook with the widget;
+;;; drivegrind-attach! puts the sound of a disk drive on that.
 
 ;;; Properties, in addition to those of <tui-widget>:
 ;;; text      a string
@@ -57,6 +61,7 @@
 ;;;           such as #\█, while there is more to type
 
 (define typewriter-hook (make-hook 2))
+(define typewriter-start-hook (make-hook 1))
 
 (define-class <tui-typewriter> (<tui-widget>)
   (text #:init-keyword #:text #:init-value "")
@@ -75,7 +80,9 @@
   (typed #:init-value 0)
   ;; The part of a character owed to the time since the last one.
   (owed #:init-value 0)
-  (done #:init-value #f))
+  (done #:init-value #f)
+  ;; Whether typewriter-start-hook has run for what is being typed.
+  (started #:init-value #f))
 
 (define (tui-typewriter? x)
   (is-a? x <tui-typewriter>))
@@ -253,11 +260,15 @@ W, from its horizontal alignment."
       (slot-set! w 'column 0)
       #\newline])))
 
-(define (finish-typing! w typed)
+(define (finish-typing! w typed silent)
   ;; After typing the characters TYPED, a list in reverse: run the
-  ;; hook, draw, and tell if it is all typed.
+  ;; hooks, unless SILENT, draw, and tell if it is all typed.
+  (unless (or (null? typed) (slot-ref w 'started))
+    (slot-set! w 'started #t)
+    (unless silent
+      (run-hook typewriter-start-hook w)))
   (let ([graphic (filter graphic? (reverse typed))])
-    (unless (null? graphic)
+    (unless (or silent (null? graphic))
       (run-hook typewriter-hook w (list->string graphic))))
   (unless (null? typed)
     (when (at-end? w)
@@ -266,15 +277,17 @@ W, from its horizontal alignment."
       (enqueue-symbolic-action 'typewriter-done w))
     (widget-render! w)))
 
-(define (tui-typewriter-advance! w n)
+(define* (tui-typewriter-advance! w n #:key silent)
   "Type the next N characters of the typewriter W, counting each line
-end as one, as if N characters' worth of time had passed."
+end as one, as if N characters' worth of time had passed.  With
+SILENT, the hooks do not run, as for catching up with typing that
+happened unseen."
   (unless (slot-ref w 'done)
     (let loop ([n n] [typed '()])
       (let ([c (and (positive? n) (type-one! w))])
         (if c
             (loop (1- n) (cons c typed))
-            (finish-typing! w typed))))))
+            (finish-typing! w typed silent))))))
 
 (define (tui-typewriter-finish! w)
   "Show all the text of the typewriter W at once, as when the user
@@ -285,6 +298,7 @@ presses a key to skip the typing."
       (slot-set! w 'typed (apply + (map graphic-count (vector->list lines))))
       (place-at-typed! w)
       (slot-set! w 'done #t)
+      (slot-set! w 'started #t)
       (slot-set! w 'owed 0)
       (enqueue-symbolic-action 'typewriter-done w)
       (widget-render! w))))
@@ -317,6 +331,7 @@ from the beginning."
   (slot-set! w 'text text)
   (slot-set! w 'typed 0)
   (slot-set! w 'owed 0)
+  (slot-set! w 'started #f)
   (relayout! w)
   (widget-render! w))
 
@@ -325,7 +340,8 @@ from the beginning."
 after what is there, as a terminal prints more output."
   (slot-set! w 'text (string-append (slot-ref w 'text) text))
   (when (slot-ref w 'done)
-    (slot-set! w 'owed 0))
+    (slot-set! w 'owed 0)
+    (slot-set! w 'started #f))
   (relayout! w)
   (widget-render! w))
 

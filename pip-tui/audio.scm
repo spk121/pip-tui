@@ -19,8 +19,11 @@
 ;;; (keyclick-attach!) makes each key and mouse press click, through
 ;;; the TUI main loop's input-hook, and (keyclick-detach!) stops it.
 ;;; (tabclick-attach!) and (tabclick-detach!) do the same for each
-;;; change of a notebook's page, and (typeclick-attach!) and
-;;; (typeclick-detach!) for each character a tui-typewriter types.
+;;; change of a notebook's page, (typeclick-attach!) and
+;;; (typeclick-detach!) for each character a tui-typewriter types, and
+;;; (drivegrind-attach!) for a typewriter starting to type.
+;;; (buttonhover-attach!) and (buttonclick-attach!) give buttons a
+;;; sound for the pointer coming over them and for being pressed.
 ;;;
 ;;; Music and voice play sources, made with file-source; stream-source,
 ;;; which plays an online stream through ffmpeg, or command-source for
@@ -97,6 +100,15 @@
             typeclick-attach!
             typeclick-detach!
             typeclick-attached?
+            drivegrind-attach!
+            drivegrind-detach!
+            drivegrind-attached?
+            buttonhover-attach!
+            buttonhover-detach!
+            buttonhover-attached?
+            buttonclick-attach!
+            buttonclick-detach!
+            buttonclick-attached?
 
             loop-start!
             loop-stop!
@@ -370,7 +382,7 @@ effects stream will play."
 ;; Key clicks and tab clicks
 
 ;; A sound on a hook: a procedure on the hook that plays a sample.
-;; Each kind of sound, keyclick, tabclick or typeclick, is on at most one hook at
+;; Each kind of sound, such as keyclick or tabclick, is on at most one hook at
 ;; a time; this holds (KIND HOOK . PROCEDURE) for those attached.
 (define hook-sounds '())
 
@@ -410,6 +422,46 @@ effects stream will play."
                     #:sustain 0 #:release 0.006 #:level 0.4 #:sustain-level 0.2)
                 '(1 0 #:freq 6000 #:noise #t #:attack 0.0005 #:decay 0.003
                     #:sustain 0 #:release 0.003 #:level 0.35 #:sustain-level 0.1)))
+
+(define (render-drivegrind! name)
+  ;; A disk drive finding its data, about 0.8 s: a motor spinning up
+  ;; and down under a run of seeks, rasps of noise of uneven length at
+  ;; uneven times, and the head's clicks.  The times come from a fixed
+  ;; sequence, so the sound is the same every time.
+  (let loop ((i 0) (t 0.06) (seed 7) (notes '()))
+    (if (or (= i 18) (> t 0.7))
+        (apply render-tune! name
+               '(0 0 #:freqs (55 95 95 60) #:wave sine #:attack 0.08
+                   #:decay 0.1 #:sustain 0.5 #:release 0.12
+                   #:level 0.35 #:sustain-level 0.3)
+               '(1 0 #:freqs (110 190 190 120) #:attack 0.08 #:decay 0.1
+                   #:sustain 0.5 #:release 0.12 #:duty 0.3
+                   #:level 0.06 #:sustain-level 0.05)
+               (reverse notes))
+        (let* ((seed (modulo (+ (* seed 1103) 12345) 32768))
+               (r (/ seed 32768.0))
+               (rasp (list (+ 2 (modulo i 3)) t #:noise #t
+                           #:freq (+ 350 (* 900 r))
+                           #:attack 0.002 #:decay (+ 0.012 (* 0.03 r))
+                           #:sustain 0 #:release 0.008
+                           #:level 0.3 #:sustain-level 0.2))
+               (click (list 5 t #:noise #t #:freq 7000 #:attack 0.0005
+                            #:decay 0.002 #:sustain 0 #:release 0.002
+                            #:level 0.35 #:sustain-level 0.1)))
+          (loop (1+ i) (+ t 0.015 (* 0.05 r)) seed (cons* click rasp notes))))))
+
+(define (render-buttonhover! name)
+  ;; A soft, high blip, quieter than a click.
+  (render-tune! name '(0 0 #:freq 1400 #:wave sine #:attack 0.003 #:decay 0.03
+                         #:sustain 0 #:release 0.01 #:level 0.3 #:sustain-level 0.1)))
+
+(define (render-buttonclick! name)
+  ;; A firm click: a falling square wave with a snap of noise.
+  (render-tune! name
+                '(0 0 #:freqs (900 400 250 250) #:attack 0.001 #:decay 0.025
+                    #:sustain 0 #:release 0.015 #:level 0.5 #:sustain-level 0.3)
+                '(1 0 #:freq 4000 #:noise #t #:attack 0.0005 #:decay 0.008
+                    #:sustain 0 #:release 0.005 #:level 0.3 #:sustain-level 0.1)))
 
 (define (hook-sound-attach! kind hook default-hook default-sample render
                             sample volume pan who)
@@ -486,6 +538,65 @@ attached before is detached first."
 
 (define (typeclick-attached?)
   (and (assq 'typeclick hook-sounds) #t))
+
+(define* (drivegrind-attach! #:key (sample 'drivegrind) (volume 1) (pan 0) hook)
+  "Make each tui-typewriter or tui-terminal that starts to type play
+the sample SAMPLE as an effect, at VOLUME and PAN.  The sample
+'drivegrind, if it is not loaded, is rendered as a disk drive seeking
+for most of a second.  The sound comes from HOOK, which defaults to
+(pip-tui tui-typewriter)'s typewriter-start-hook: it runs when typing
+starts from the beginning of a text, or goes on after everything was
+typed and more was added, but not when the text is shown all at once.
+A sound attached before is detached first."
+  (hook-sound-attach! 'drivegrind hook
+                      (lambda () (ui-hook '(pip-tui tui-typewriter) 'typewriter-start-hook))
+                      'drivegrind render-drivegrind!
+                      sample volume pan "drivegrind-attach!"))
+
+(define (drivegrind-detach!)
+  "Stop the sound that drivegrind-attach! started, if any."
+  (hook-sound-detach! 'drivegrind))
+
+(define (drivegrind-attached?)
+  (and (assq 'drivegrind hook-sounds) #t))
+
+(define* (buttonhover-attach! #:key (sample 'buttonhover) (volume 1) (pan 0) hook)
+  "Make the pointer coming over a tui-button play the sample SAMPLE as
+an effect, at VOLUME and PAN.  The sample 'buttonhover, if it is not
+loaded, is rendered as a soft blip.  The sound comes from HOOK, which
+defaults to (pip-tui tui-button)'s button-hover-hook, so it is heard
+only if the program asks for mouse movement and the terminal reports
+it.  A sound attached before is detached first."
+  (hook-sound-attach! 'buttonhover hook
+                      (lambda () (ui-hook '(pip-tui tui-button) 'button-hover-hook))
+                      'buttonhover render-buttonhover!
+                      sample volume pan "buttonhover-attach!"))
+
+(define (buttonhover-detach!)
+  "Stop the sound that buttonhover-attach! started, if any."
+  (hook-sound-detach! 'buttonhover))
+
+(define (buttonhover-attached?)
+  (and (assq 'buttonhover hook-sounds) #t))
+
+(define* (buttonclick-attach! #:key (sample 'buttonclick) (volume 1) (pan 0) hook)
+  "Make each press of a tui-button, by a key or a click, play the
+sample SAMPLE as an effect, at VOLUME and PAN.  The sample
+'buttonclick, if it is not loaded, is rendered as a firm click.  The
+sound comes from HOOK, which defaults to (pip-tui tui-button)'s
+button-press-hook, so the buttons of dialogs and text areas sound
+too.  A sound attached before is detached first."
+  (hook-sound-attach! 'buttonclick hook
+                      (lambda () (ui-hook '(pip-tui tui-button) 'button-press-hook))
+                      'buttonclick render-buttonclick!
+                      sample volume pan "buttonclick-attach!"))
+
+(define (buttonclick-detach!)
+  "Stop the sound that buttonclick-attach! started, if any."
+  (hook-sound-detach! 'buttonclick))
+
+(define (buttonclick-attached?)
+  (and (assq 'buttonclick hook-sounds) #t))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Loops

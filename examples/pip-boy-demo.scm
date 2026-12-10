@@ -14,7 +14,8 @@
 ;;           tuned, if there is a sound server
 ;;   NOTES   a one-line entry for a title and a text area for the note
 ;;
-;; Click a tab, or press 1 to 5, to change the page, which clunks; Tab and Shift-Tab
+;; Click a tab, or press 1 to 5, to change the page, which clunks;
+;; buttons blip under the pointer and click when pressed.  Tab and Shift-Tab
 ;; move the keyboard focus between the widgets of the page.
 ;;
 ;;   n  fill in the dweller's name and number in a form
@@ -57,9 +58,12 @@
 (force-output)
 
 ;; Sound, if there is a sound server: a clunk on each change of page,
-;; and static whenever the radio is tuned.
+;; a blip as the pointer comes over a button and a click as one is
+;; pressed, and static whenever the radio is tuned.
 (audio-open)
 (tabclick-attach!)
+(buttonhover-attach!)
+(buttonclick-attach!)
 (radio-set-static! #t)
 
 ;;; The state of the dweller.
@@ -451,6 +455,8 @@
 (main-loop amap)
 (radio-off!)
 (tabclick-detach!)
+(buttonhover-detach!)
+(buttonclick-detach!)
 (audio-close)
 (display "\x1b[?1003l")
 (force-output)

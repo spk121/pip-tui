@@ -14,6 +14,7 @@
              (pip-tui tui-action)
              (pip-tui tui-notebook)
              (pip-tui tui-typewriter)
+             (pip-tui tui-button)
              (pip-tui audio))
 
 (test-begin "tui-keyclick")
@@ -125,7 +126,39 @@
   (test-assert "but a page change does not" (not (kc-tab-clicks?)))
   (typeclick-detach!)
   (test-assert "typeclick-detach!" (not (typeclick-attached?)))
-  (test-assert "typing is silent after" (not (kc-type-clicks?))))
+  (test-assert "typing is silent after" (not (kc-type-clicks?)))
+
+  ;; The drive, and the buttons' sounds.
+  (define (kc-sounds-on? hook . args)
+    (%audio-render 'effects 48000)
+    (apply run-hook hook args)
+    (kc-loud? (%audio-render 'effects 2400)))
+  (for-each
+   (lambda (name attach! detach! attached? sample hook)
+     (test-assert (string-append name " is silent before")
+       (not (kc-sounds-on? hook #f)))
+     (attach!)
+     (test-assert (string-append name " attaches") (attached?))
+     (test-assert (string-append name " is rendered") (sample-loaded? sample))
+     (test-assert (string-append name " sounds") (kc-sounds-on? hook #f))
+     (detach!)
+     (test-assert (string-append name " detaches")
+       (and (not (attached?)) (not (kc-sounds-on? hook #f)))))
+   '("the drive" "the button hover" "the button click")
+   (list drivegrind-attach! buttonhover-attach! buttonclick-attach!)
+   (list drivegrind-detach! buttonhover-detach! buttonclick-detach!)
+   (list drivegrind-attached? buttonhover-attached? buttonclick-attached?)
+   '(drivegrind buttonhover buttonclick)
+   (list typewriter-start-hook button-hover-hook button-press-hook))
+  (test-equal "the drive lasts most of a second" 'long
+    (begin
+      (drivegrind-attach!)
+      (%audio-render 'effects 48000)
+      (run-hook typewriter-start-hook #f)
+      (%audio-render 'effects 24000)
+      (let ((later (kc-loud? (%audio-render 'effects 4800))))
+        (drivegrind-detach!)
+        (if later 'long 'short)))))
 
 (if (audio-available?)
     (kc-run-tests)

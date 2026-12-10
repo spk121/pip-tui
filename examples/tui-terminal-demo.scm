@@ -26,9 +26,11 @@
 (mousemask (logior ALL_MOUSE_EVENTS REPORT_MOUSE_POSITION))
 
 
-;; Each character typed ticks, if there is a sound server.
+;; A disk drive grinds as typing starts, and each character typed
+;; ticks, if there is a sound server.
 (audio-open)
 (typeclick-attach!)
+(drivegrind-attach!)
 
 ;; Make a terminal widget
 (define (finalize term)
@@ -47,6 +49,7 @@
 
 (endwin)
 (typeclick-detach!)
+(drivegrind-detach!)
 (audio-close)
 
 (newline)

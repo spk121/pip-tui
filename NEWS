@@ -102,6 +102,19 @@ pip-tui NEWS                                              -*- outline -*-
   the demos that played a click on them use typeclick-attach!.  Text
   taller than the terminal scrolls to show the selected link, where a
   link below the bottom used to be cut off with "⋮".
+- The last of the sound effects: typewriter-start-hook, in
+  (pip-tui tui-typewriter), runs when a typewriter or terminal starts
+  to type, from the beginning of its text or on text added after all
+  was typed, but not for text shown at once; drivegrind-attach! puts
+  the sound of a disk drive seeking on it.  button-hover-hook and
+  button-press-hook, in (pip-tui tui-button), run as the pointer comes
+  over a button and as it is pressed, by key or click, so for the
+  buttons of dialogs and text areas too; buttonhover-attach! and
+  buttonclick-attach! put a blip and a click on them.
+  tui-typewriter-advance! takes #:silent, to type without running the
+  hooks, and a terminal whose #:draw-start-time is past catches up
+  silently.  pip-boy-demo's buttons sound, and the terminal and
+  typewriter demos grind as they start.
 - *xterm-colors* in (pip-tui pip-colors) gives colours 0 to 15 xterm's
   default values, such as #cd0000 for red and #e5e5e5 for white, as
   (pip-tui image) does, in place of #800000 and #c0c0c0.

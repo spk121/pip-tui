@@ -142,6 +142,38 @@
     (test-equal "when the width changes, it is wrapped again, keeping its place"
       "Welcome to PI" (string-trim-right (screen-line 0)))))
 
+(with-test-screen (6 20)
+  (let* ([starts 0]
+         [note-start! (lambda (w) (set! starts (1+ starts)))]
+         [w (tui-typewriter-new 0 0 3 12 #:text tw-text)])
+    (add-hook! typewriter-start-hook note-start!)
+    (test-equal "typewriter-start-hook waits for typing" 0 starts)
+    (tui-typewriter-advance! w 1)
+    (test-equal "it runs when typing starts" 1 starts)
+    (tui-typewriter-advance! w 100)
+    (test-equal "and not again as it goes on" 1 starts)
+    (tui-typewriter-add-text! w " more")
+    (tui-typewriter-advance! w 2)
+    (test-equal "it runs again for text added when all was typed" 2 starts)
+    (tui-typewriter-add-text! w " and more")
+    (tui-typewriter-advance! w 1)
+    (test-equal "but not for text added while it types" 2 starts)
+    (tui-typewriter-set-text! w "New")
+    (tui-typewriter-advance! w 1)
+    (test-equal "and again for a new text" 3 starts)
+    (tui-typewriter-set-text! w "Shown at once")
+    (tui-typewriter-finish! w)
+    (test-equal "but not for a text shown all at once" 3 starts)
+    (set! tw-heard '())
+    (tui-typewriter-set-text! w "Quiet")
+    (tui-typewriter-advance! w 2 #:silent #t)
+    (test-equal "nor for typing with #:silent" 3 starts)
+    (test-equal "which runs no typewriter-hook either" '() tw-heard)
+    (tui-typewriter-advance! w 1)
+    (test-equal "and typing on from it does not start it again" 3 starts)
+    (remove-hook! typewriter-start-hook note-start!)
+    (take-symbolic-actions!)))
+
 (remove-hook! typewriter-hook tw-note!)
 
 (test-end "tui-typewriter")

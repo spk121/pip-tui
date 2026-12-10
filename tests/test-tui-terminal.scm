@@ -60,7 +60,15 @@
           (remove-hook! typewriter-hook note!))))))
 
 (with-test-screen (10 30)
-  (let ([t (tui-terminal-new 0 0 4 20 text #:draw-start-time 0)])
+  (let* ([sounds 0]
+         [note! (lambda args (set! sounds (1+ sounds)))]
+         [t (begin
+              (add-hook! typewriter-start-hook note!)
+              (add-hook! typewriter-hook note!)
+              (tui-terminal-new 0 0 4 20 text #:draw-start-time 0))])
+    (remove-hook! typewriter-start-hook note!)
+    (remove-hook! typewriter-hook note!)
+    (test-equal "catching up with a start time long ago makes no sound" 0 sounds)
     (test-equal "a start time long ago shows all the text"
       '("Choose one." "[First link]" "[Second link]" "") (region 0 0 4 20))
     (test-assert "and says it is done"
