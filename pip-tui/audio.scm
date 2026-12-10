@@ -73,6 +73,7 @@
   #:use-module (srfi srfi-9)
   #:use-module (pip-tui action)
   #:use-module (pip-tui event)
+  #:use-module (pip-tui typecheck)
   #:export (audio-available?
             audio-rate
             audio-open
@@ -268,8 +269,37 @@ procedure does nothing."
   (object tune-object)
   (end tune-last-end set-tune-last-end!))  ; where its last note ends
 
+(define (finite-real? x)
+  (and (real? x) (not (nan? x)) (not (inf? x))))
+
 (define (->frames seconds)
+  (check-type #f finite-real? seconds "a finite real number")
   (inexact->exact (round (* seconds audio-rate))))
+
+;; The checks of the public procedures.  The engine checks its
+;; arguments too, but without the extension its stand-ins do not.
+
+(define (check-seconds who x)
+  (check-type who finite-real? x "a finite real number")
+  (check-range who non-negative-real? x "0 or more"))
+
+(define (check-volume who x)
+  (check-type who finite-real? x "a finite real number")
+  (check-range who non-negative-real? x "0 or more"))
+
+(define (check-pan who x)
+  (check-type who real? x "a real number")
+  (check-range who (lambda (p) (<= -1 p 1)) x "from -1 to 1"))
+
+(define (check-sample-name who x)
+  (check-type who symbol? x "a symbol"))
+
+(define (check-tune who x)
+  (check-type who tune? x "a tune"))
+
+(define (check-strings who x)
+  (check-type who (lambda (l) (and (list? l) (and-map string? l))) x
+              "a list of strings"))
 
 (define (->seconds frames)
   (/ frames audio-rate))
@@ -293,6 +323,8 @@ and the voice."
   "Return how many times the sound server ran out of frames of STREAM,
 one of music, voice, ambient and effects, since audio-open.  The music
 and voice count only while a source is heard."
+  (check-type "audio-underflows" (lambda (s) (memq s '(music voice ambient effects)))
+              stream "one of music, voice, ambient and effects")
   (%audio-underflows-of stream))
 
 (define audio-event-hook
@@ -310,6 +342,7 @@ first, after running audio-event-hook with each."
 (define (sound-file-duration path)
   "Return the length of the sound file PATH in seconds, as an exact
 number, from its header, or #f if it cannot be read or does not say."
+  (check-type "sound-file-duration" string? path "a string")
   (%file-duration path))
 
 (define (main-loop-send)
@@ -322,6 +355,8 @@ number, from its header, or #f if it cannot be read or does not say."
 events to (SEND SYMBOL DATA).  SEND defaults to the TUI main loop's
 enqueue-symbolic-action, so that (audio-music-ended 3 finished) becomes
 a symbolic event like a widget's."
+  (check-type "audio-idle-handler" (lambda (p) (or (not p) (procedure? p))) send
+              "a procedure or #f")
   (action-new "audio-idle" #t '()
               (lambda (target event state)
                 (when (idle-event? event)
@@ -343,17 +378,22 @@ a symbolic event like a widget's."
   "Load the sound file PATH into memory as the sample NAME, a symbol,
 replacing any sample of that name.  Any format libsndfile reads will
 do; it is converted to 48 kHz stereo."
+  (check-sample-name "sample-load!" name)
+  (check-type "sample-load!" string? path "a string")
   (hashq-set! samples name (%sample-load path)))
 
 (define (sample-render! name tune)
   "Render the whole of TUNE, which must have an end, into memory as the
 sample NAME, so that it can play as an effect or a loop."
+  (check-sample-name "sample-render!" name)
+  (check-tune "sample-render!" tune)
   (hashq-set! samples name (%sample-from-tune (tune-object tune))))
 
 (define (sample-loaded? name)
   (and (hashq-ref samples name) #t))
 
 (define (sample-ref name who)
+  (check-sample-name who name)
   (or (hashq-ref samples name)
       (scm-error 'misc-error who "no sample named ~S" (list name) #f)))
 
@@ -370,6 +410,10 @@ effects clock, which effect-time gives.  An effect at a time further
 ahead than the stream's latency starts on exactly that frame.  PAN is
 from -1, left, to 1, right.  If eight effects are playing, the oldest
 stops."
+  (when at
+    (check-type "effect-play!" finite-real? at "a finite real number or #f"))
+  (check-volume "effect-play!" volume)
+  (check-pan "effect-play!" pan)
   (%effect-play (sample-ref name "effect-play!") (if at (->frames at) -1)
                 volume pan))
 
@@ -465,6 +509,11 @@ effects stream will play."
 
 (define (hook-sound-attach! kind hook default-hook default-sample render
                             sample volume pan who)
+  ;; Checked now, not when the hook runs, in the middle of the main loop.
+  (check-sample-name who sample)
+  (check-volume who volume)
+  (check-pan who pan)
+  (check-type who (lambda (h) (or (not h) (hook? h))) hook "a hook or #f")
   (hook-sound-detach! kind)
   (unless (sample-loaded? sample)
     (if (eq? sample default-sample)
@@ -601,19 +650,32 @@ too.  A sound attached before is detached first."
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Loops
 
+(define (check-slot who slot)
+  (check-type who exact-integer? slot "an exact integer")
+  (check-range who (lambda (n) (<= 0 n 1)) slot "a loop slot, 0 or 1"))
+
 (define* (loop-start! slot name #:key (fade 0.01) (volume 1))
   "Repeat the sample NAME in the loop slot SLOT, 0 or 1, fading in over
 FADE seconds, until loop-stop!."
+  (check-slot "loop-start!" slot)
+  (check-seconds "loop-start!" fade)
+  (check-volume "loop-start!" volume)
   (%loop-start slot (sample-ref name "loop-start!") volume (->frames fade)))
 
 (define* (loop-stop! slot #:key (fade 0.01))
   "Fade out and stop the loop in SLOT."
+  (check-slot "loop-stop!" slot)
+  (check-seconds "loop-stop!" fade)
   (%loop-stop slot (->frames fade)))
 
 (define* (loop-volume! slot volume #:key (ramp 0.01))
+  (check-slot "loop-volume!" slot)
+  (check-volume "loop-volume!" volume)
+  (check-seconds "loop-volume!" ramp)
   (%loop-volume slot volume (->frames ramp)))
 
 (define (loop-playing? slot)
+  (check-slot "loop-playing?" slot)
   (%loop-playing? slot))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -625,8 +687,16 @@ FADE seconds, until loop-stop!."
   (path file-source-path)
   (start file-source-start))
 
+(define (source? x)
+  (or (file-source? x) (command-source? x) (chiptune-source? x)))
+
+(define (check-source who x)
+  (check-type who source? x "a source"))
+
 (define* (file-source path #:key (start 0))
   "A sound file to play as music or voice, from START seconds in."
+  (check-type "file-source" string? path "a string")
+  (check-seconds "file-source" start)
   (make-file-source path start))
 
 (define (command-source program . args)
@@ -635,6 +705,8 @@ ARGS, strings.  It must write raw frames to its standard output: 32-bit
 floats in the machine's byte order, at 48 kHz, in stereo.  It starts
 when it first writes, is reported as failed if it ends without writing,
 and is killed when it is stopped."
+  (check-type "command-source" string? program "a string")
+  (check-strings "command-source" args)
   (make-command-source (cons program args) 0))
 
 (define (ffmpeg-available?)
@@ -649,6 +721,9 @@ reconnects when the connection drops.  OPTIONS are more options for
 ffmpeg, put before the input.  ffmpeg spreads a mono stream over both
 channels at -3 dB, where the engine plays a mono file at full level in
 both."
+  (check-type "stream-source" string? url "a string")
+  (check-type "stream-source" string? ffmpeg "a string")
+  (check-strings "stream-source" options)
   (let ((http? (or (string-prefix? "http://" url) (string-prefix? "https://" url))))
     (make-command-source
      (append (list ffmpeg "-nostdin" "-hide_banner" "-loglevel" "error")
@@ -679,6 +754,7 @@ both."
   "Return the length of SOURCE in seconds, from its start, or #f if it
 is not known: a file whose header does not say, a tune with no end, or
 a command."
+  (check-source "source-duration" source)
   (let ((whole (cond
                 ((chiptune-source? source) (tune-length (chiptune-source-tune source)))
                 ((command-source? source) #f)
@@ -688,6 +764,8 @@ a command."
 (define (source-from source start)
   "The same file, tune or command as SOURCE, starting START seconds in.
 A command's first START seconds are thrown away."
+  (check-source "source-from" source)
+  (check-seconds "source-from" start)
   (cond
    ((chiptune-source? source)
     (chiptune-source (chiptune-source-tune source) #:start start))
@@ -695,7 +773,9 @@ A command's first START seconds are thrown away."
     (make-command-source (command-source-command source) start))
    (else (file-source (file-source-path source) #:start start))))
 
-(define (play player source fade)
+(define (play player source fade who)
+  (check-source who source)
+  (check-seconds who fade)
   (%player-play player (source-object source)
                 (->frames (source-start source)) (->frames fade)))
 
@@ -716,6 +796,7 @@ point, and stops there until the point moves on: see tune-commit!."
   "Return the frequency in Hz of PITCH, a symbol such as a4, c#5 or bb3:
 a note name, then # or s for sharp or b for flat, then an octave.  A4 is
 440 Hz, in equal temperament."
+  (check-type "pitch->frequency" symbol? pitch "a symbol")
   (let* ((s (string-downcase (symbol->string pitch)))
          (n (string-length s))
          (note (and (> n 1) (assq (string->symbol (substring s 0 1)) note-names)))
@@ -746,6 +827,14 @@ holds for SUSTAIN and falls to nothing over RELEASE.  WAVE is square or
 sine, with DUTY the share of each period that is high.  With NOISE, each
 period is high or low at random, which makes drums and hisses.  It is
 an error to add a note before the commit point."
+  (check-tune "tune-note!" tune)
+  (check-seconds "tune-note!" time)
+  (for-each (lambda (x) (check-seconds "tune-note!" x))
+            (list attack decay sustain release))
+  (check-type "tune-note!"
+              (lambda (f) (or (not f) (and (list? f) (= 4 (length f))
+                                           (and-map finite-real? f))))
+              freqs "a list of four frequencies")
   (let ((fs (cond (freqs freqs)
                   (pitch (make-list 4 (pitch->frequency pitch)))
                   (else (make-list 4 (or freq 440))))))
@@ -770,23 +859,31 @@ an error to add a note before the commit point."
 (define (tune-commit! tune time)
   "Promise that every note of TUNE before TIME seconds has been added,
 so that it may be rendered up to there."
+  (check-tune "tune-commit!" tune)
+  (check-seconds "tune-commit!" time)
   (%tune-commit! (tune-object tune) (->frames time)))
 
 (define* (tune-end! tune #:optional time)
   "End TUNE at TIME seconds, or where its last note ends.  No note can
 be added after that."
+  (check-tune "tune-end!" tune)
+  (when time (check-seconds "tune-end!" time))
   (%tune-end! (tune-object tune) (->frames (or time (tune-last-end tune)))))
 
 (define (tune-commit-point tune)
+  (check-tune "tune-commit-point" tune)
   (->seconds (%tune-commit-point (tune-object tune))))
 
 (define (tune-length tune)
   "Return where TUNE ends, in seconds, or #f if it has no end yet."
+  (check-tune "tune-length" tune)
   (let ((n (%tune-length (tune-object tune))))
     (and n (->seconds n))))
 
 (define* (chiptune-source tune #:key (start 0))
   "TUNE, to play as music or voice, from START seconds in."
+  (check-tune "chiptune-source" tune)
+  (check-seconds "chiptune-source" start)
   (make-chiptune-source tune start))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -795,20 +892,23 @@ be added after that."
 (define* (music-play! source #:key (fade 0.01))
   "Play SOURCE as the music, fading out what was playing over FADE
 seconds, and fading SOURCE in.  Return its id."
-  (play 'music source fade))
+  (play 'music source fade "music-play!"))
 
 (define (music-queue! source)
   "Play SOURCE when the current music ends, with no gap, or at once if
 none is playing.  Return its id."
+  (check-source "music-queue!" source)
   (%player-queue 'music (source-object source)
                  (->frames (source-start source))))
 
 (define* (music-skip! #:key (fade 0.01))
   "Cut to the queued source, or stop if none is queued.  Return the id
 of what now plays, or #f."
+  (check-seconds "music-skip!" fade)
   (%player-skip 'music (->frames fade)))
 
 (define* (music-stop! #:key (fade 0.01))
+  (check-seconds "music-stop!" fade)
   (%player-stop 'music (->frames fade)))
 
 (define (position player)
@@ -821,6 +921,8 @@ seconds, as a pair, or #f if none is playing."
   (position 'music))
 
 (define* (music-volume! volume #:key (ramp 0.01))
+  (check-volume "music-volume!" volume)
+  (check-seconds "music-volume!" ramp)
   (%player-volume 'music volume (->frames ramp)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -830,10 +932,17 @@ seconds, as a pair, or #f if none is playing."
   "Play SOURCE, a file source or a file name, as the voice, replacing
 any voice playing.  While it plays, the music is lowered to DUCK, from
 0 to 1, ramping over DUCK-RAMP seconds.  Return its id."
-  (%voice-duck duck (->frames duck-ramp))
-  (play 'voice (if (string? source) (file-source source) source) fade))
+  (let ((source (if (string? source) (file-source source) source)))
+    (check-source "voice-play!" source)
+    (check-type "voice-play!" real? duck "a real number")
+    (check-range "voice-play!" (lambda (d) (<= 0 d 1)) duck "from 0 to 1")
+    (check-seconds "voice-play!" duck-ramp)
+    (check-seconds "voice-play!" fade)
+    (%voice-duck duck (->frames duck-ramp))
+    (play 'voice source fade "voice-play!")))
 
 (define* (voice-stop! #:key (fade 0.01))
+  (check-seconds "voice-stop!" fade)
   (%player-stop 'voice (->frames fade)))
 
 (define (voice-position)

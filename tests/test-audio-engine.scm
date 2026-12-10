@@ -379,6 +379,44 @@
   (test-error "a source is a file name, a tune or a command" #t
     ((@@ (pip-tui audio) %player-play) 'music 42 0 0)))
 
+;; The public procedures check their arguments, with or without the
+;; engine, whose stand-ins check nothing.
+(let ((key (lambda (thunk)
+             (catch #t (lambda () (thunk) 'no-error)
+               (lambda (k . args) k))))
+      (t (make-tune)))
+  (test-equal "music-play! takes a source" 'wrong-type-arg
+    (key (lambda () (music-play! "song.ogg"))))
+  (test-equal "music-queue! too" 'wrong-type-arg
+    (key (lambda () (music-queue! 42))))
+  (test-equal "a fade is not negative" 'out-of-range
+    (key (lambda () (music-stop! #:fade -1))))
+  (test-equal "nor NaN" 'wrong-type-arg
+    (key (lambda () (music-skip! #:fade +nan.0))))
+  (test-equal "a sample is named by a symbol" 'wrong-type-arg
+    (key (lambda () (sample-render! "click" t))))
+  (test-equal "a click's volume is checked when it is attached" 'out-of-range
+    (key (lambda () (keyclick-attach! #:volume -1 #:hook (make-hook 1)))))
+  (test-assert "and nothing is attached" (not (keyclick-attached?)))
+  (test-equal "a click's pan is from -1 to 1" 'out-of-range
+    (key (lambda () (tabclick-attach! #:pan 2 #:hook (make-hook 1)))))
+  (test-equal "a note is added to a tune" 'wrong-type-arg
+    (key (lambda () (tune-note! 'tune 0 0))))
+  (test-equal "at a time not negative" 'out-of-range
+    (key (lambda () (tune-note! t 0 -1))))
+  (test-equal "with four frequencies to slide between" 'wrong-type-arg
+    (key (lambda () (tune-note! t 0 0 #:freqs '(440 220)))))
+  (test-equal "a pitch is a symbol" 'wrong-type-arg
+    (key (lambda () (pitch->frequency "a4"))))
+  (test-equal "a file source's start is not negative" 'out-of-range
+    (key (lambda () (file-source "a.ogg" #:start -2))))
+  (test-equal "a command's arguments are strings" 'wrong-type-arg
+    (key (lambda () (command-source "cat" 1))))
+  (test-equal "a loop slot is 0 or 1" 'out-of-range
+    (key (lambda () (loop-stop! 2))))
+  (test-equal "the music under a voice is lowered to from 0 to 1" 'out-of-range
+    (key (lambda () (voice-play! "a.wav" #:duck 2)))))
+
 (if (audio-available?)
     (run-tests)
     (begin
