@@ -46,7 +46,18 @@
   #:use-module (pip-tui pip-colors)
   #:use-module (pip-tui pip-color-names)
   #:use-module ((pip-tui tui-action) #:select (run-input-hook))
+  #:use-module (pip-tui typecheck)
   #:export (tui-form-run))
+
+(define (field-spec? x)
+  ;; (KEY LABEL WIDTH KEYWORD VALUE ...)
+  (and (list? x) (>= (length x) 3)
+       (string? (second x))
+       (exact-positive-integer? (third x))
+       (let loop ([opts (cdddr x)])
+         (or (null? opts)
+             (and (keyword? (car opts)) (pair? (cdr opts))
+                  (loop (cddr opts)))))))
 
 (define (field-key spec) (first spec))
 (define (field-label spec) (second spec))
@@ -74,6 +85,14 @@ in.  Return an alist of each field's key and its text, or #f if the
 form was cancelled, resized, or does not fit.  The form is boxed, with
 TITLE on its top border, and centred on the screen unless its top-left
 corner is given as Y and X."
+  (check-type "tui-form-run" (lambda (fs) (and (pair? fs) (list? fs)
+                                               (every field-spec? fs)))
+              fields "a list of one or more fields, (KEY LABEL WIDTH KEYWORD VALUE ...)")
+  (check-type "tui-form-run" string? title "a string")
+  (check-type "tui-form-run" (lambda (n) (or (not n) (exact-integer? n))) y
+              "#f or an exact integer")
+  (check-type "tui-form-run" (lambda (n) (or (not n) (exact-integer? n))) x
+              "#f or an exact integer")
   (let* ([label-w (fold (lambda (f acc) (max acc (string-width (field-label f)))) 0 fields)]
          [field-x (+ label-w 3)]
          [width (max (+ 2 (string-width INVALID) 2)
