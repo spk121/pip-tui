@@ -95,7 +95,7 @@ coords left over for the bar."
       ;; The text is to the left of the bar, which loses the width of
       ;; the text plus a one-cell gutter.
       (let ([text-width (string-width
-                         (string-trim-right-to-width text (1- width)))])
+                         (string-trim-right-to-width text (max 0 (1- width))))])
         (coords-adjust coords 0 (1+ text-width) 0 (- (1+ text-width))))])))
 
 (define-method (widget-draw (w <tui-progress-bar>) coords)
