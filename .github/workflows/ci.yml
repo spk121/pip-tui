@@ -1,0 +1,45 @@
+# Build pip-tui and its dependencies in the container of ci/Dockerfile,
+# then run make check and the demos (ci/run-ci.sh).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # The image builds guile-ncurses and guile-sqlite3 from the heads
+      # of these branches.  Passing their commits as build arguments
+      # makes the cached image rebuild when either moves.
+      - name: Find the dependencies' commits
+        id: deps
+        run: |
+          echo "guile_ncurses=$(git ls-remote https://github.com/spk121/guile-ncurses refs/heads/master | cut -f1)" >> "$GITHUB_OUTPUT"
+          echo "guile_sqlite3=$(git ls-remote https://github.com/spk121/guile-sqlite3 refs/heads/master | cut -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the test image
+        uses: docker/build-push-action@v6
+        with:
+          context: ci
+          file: ci/Dockerfile
+          tags: pip-tui-ci
+          load: true
+          build-args: |
+            GUILE_NCURSES_REF=${{ steps.deps.outputs.guile_ncurses }}
+            GUILE_SQLITE3_REF=${{ steps.deps.outputs.guile_sqlite3 }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build, make check and run the demos
+        run: docker run --rm -v "$PWD":/src -w /src pip-tui-ci ci/run-ci.sh

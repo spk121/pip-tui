@@ -68,6 +68,26 @@ installing it:
 LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 ```
 
+### Continuous integration
+
+On each push and pull request, GitHub Actions
+(`.github/workflows/ci.yml`) builds the image of `ci/Dockerfile`:
+Ubuntu 24.04 with every library above, guile-ncurses and guile-sqlite3
+built from the heads of github.com/spk121/guile-ncurses and
+github.com/spk121/guile-sqlite3, a PulseAudio server, ffmpeg and tmux.
+In it, `ci/run-ci.sh` builds pip-tui, runs `make check`, and runs the
+demos with `ci/run-demos.sh`, which starts each in tmux, waits for
+something it draws, sends the keys that end it and checks that it ends
+cleanly. To run the same locally:
+
+```sh
+docker build -t pip-tui-ci ci
+docker run --rm -v "$PWD":/src -w /src pip-tui-ci ci/run-ci.sh
+```
+
+`ci/run-demos.sh NAME...` runs only the demos named, outside Docker
+too, after `make`.
+
 ## Demos
 
 | Example | Shows |

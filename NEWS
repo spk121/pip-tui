@@ -115,6 +115,12 @@ pip-tui NEWS                                              -*- outline -*-
   hooks, and a terminal whose #:draw-start-time is past catches up
   silently.  wrist-computer-demo's buttons sound, and the terminal and
   typewriter demos grind as they start.
+- Continuous integration: on each push and pull request, a GitHub
+  Actions workflow builds ci/Dockerfile, Ubuntu 24.04 with every
+  dependency and guile-ncurses and guile-sqlite3 built from spk121's
+  forks, and in it ci/run-ci.sh builds pip-tui, runs make check with
+  a PulseAudio null sink, and runs each demo in tmux with
+  ci/run-demos.sh, checking that it draws and ends cleanly.
 - The demo of a whole app is renamed wrist-computer-demo, and the
   demos and comments call the computer of the games a wrist computer
   rather than by its trademark.
