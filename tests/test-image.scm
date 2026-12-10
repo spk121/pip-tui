@@ -287,7 +287,30 @@ the nearer of the two."
     (test-error "with no NUL" #t (load "x.png\x00y"))
     (test-error "a colour is a list of three bytes" #t (distance2 '(1 2 3 4) '(1 2 3)))
     (test-assert "%image->sextants of a 1 x 1 image is one cell"
-      (equal? '(1 1) (list-head (sextants (make-bytevector 3 0) 1 1 (make-bytevector 3 0)) 2)))))
+      (equal? '(1 1) (list-head (sextants (make-bytevector 3 0) 1 1 (make-bytevector 3 0)) 2))))
+
+  ;; So do the public ones.
+  (let ((img (image-of 2 2 '((1 1 1) (2 2 2) (3 3 3) (4 4 4))))
+        (key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))))
+    (test-equal "image-ref: a column past the edge is out of range" 'out-of-range
+      (key (lambda () (image-ref img 2 0))))
+    (test-equal "image-ref: so is a negative one" 'out-of-range
+      (key (lambda () (image-ref img -1 1))))
+    (test-equal "palette-ref: past the palette" 'out-of-range
+      (key (lambda () (palette-ref (make-bytevector 6 0) 2))))
+    (test-equal "image-fit: a negative size" 'out-of-range
+      (key (lambda () (image-fit img -10 10))))
+    (test-equal "image-resize: takes an image" 'wrong-type-arg
+      (key (lambda () (image-resize "img" 1 1))))
+    (let ((r (image->rendering img)))
+      (test-equal "rendering-ref: a column past the edge" 'out-of-range
+        (key (lambda () (rendering-ref r 1 0))))
+      (test-equal "rendering-cell->source: a row past the edge" 'out-of-range
+        (key (lambda () (rendering-cell->source r 0 1)))))
+    (test-equal "image->rendering: the source size is two integers" 'wrong-type-arg
+      (key (lambda () (image->rendering img #:source-size '(1)))))))
 
 (if (image-available?)
     (run-tests)

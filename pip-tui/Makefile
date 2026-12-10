@@ -263,7 +263,7 @@ sqlite-menu.go: time.go event.go action.go tui-list-menu.go
 audio.go: action.go event.go
 chiptune.go: audio.go
 radio.go: audio.go chiptune.go
-image.go:
+image.go: typecheck.go
 tui-image.go: coords.go event.go pip-colors.go pip-color-names.go image.go tui-action.go tui-widget.go
 
 check: all
