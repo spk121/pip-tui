@@ -140,6 +140,24 @@ the clock, and return the levels heard, each once, leaving out fades."
       (test-equal "when it moves on, the music goes on" 0.25 (ct-left bv 100))
       (test-equal "with the notes added since" 0.375 (ct-left bv 4900))))
 
+;; A frequency that starts at 0, with the level, rises.
+  (let ((t (make-tune)))
+    (tune-note! t 0 0 #:freqs '(0 1000 1000 1000) #:attack 0.01 #:decay 0
+                #:sustain 0.02 #:release 0 #:sustain-level 1)
+    (tune-end! t)
+    (sample-render! 'rising t)
+    (let ((bv (ct-effect 'rising 1440)))
+      ;; 0.01 s of 1 kHz at full level is 20 changes between +-0.25.
+      (test-assert "a frequency that starts at 0 rises to the next"
+        (let loop ((i 961) (changes 0))
+          (if (< i 1440)
+              (loop (1+ i)
+                    (if (and (ct-near? 0.25 (abs (ct-left bv i)))
+                             (not (= (ct-left bv i) (ct-left bv (1- i)))))
+                        (1+ changes)
+                        changes))
+              (<= 19 changes 21))))))
+
   ;; Song files.
   (let* ((path (ct-file "march.chip" "
 ;; A test song.
