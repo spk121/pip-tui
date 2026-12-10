@@ -80,6 +80,13 @@ PNG_C = pip_png.c
 PNG_CFLAGS = $(shell $(PKG_CONFIG) libpng --cflags)
 PNG_LIBS = $(shell $(PKG_CONFIG) libpng --libs)
 
+# The image extension of (pip-tui image): built by `make` when libpng
+# is installed.  Without it, (pip-tui image) loads but cannot load or
+# render an image.
+IMAGE_FOUND := $(shell $(PKG_CONFIG) --exists libpng && echo yes)
+IMAGE_LIB = piptui-image.so
+IMAGE_C = image.c
+
 # libpulse: with it, the audio engine plays through the sound server.
 PULSE_FOUND := $(shell $(PKG_CONFIG) --exists libpulse && echo yes)
 
@@ -140,6 +147,10 @@ TUI_SCM = \
 # Audio, which works with or without the PulseAudio extension.
 AUDIO_SCM = audio.scm chiptune.scm radio.scm
 
+# Images drawn with sextant characters, which work with or without the
+# image extension.
+PICTURE_SCM = image.scm
+
 # Database queries in menus, built only if guile-sqlite3 is installed.
 SQLITE_SCM = sqlite-menu.scm
 
@@ -152,6 +163,7 @@ IMAGE_SCM = pip-image.scm
 CORE_GO = $(CORE_SCM:.scm=.go)
 TUI_GO = $(TUI_SCM:.scm=.go)
 AUDIO_GO = $(AUDIO_SCM:.scm=.go)
+PICTURE_GO = $(PICTURE_SCM:.scm=.go)
 SQLITE_GO = $(SQLITE_SCM:.scm=.go)
 MEDIA_GO = $(MEDIA_SCM:.scm=.go)
 IMAGE_GO = $(IMAGE_SCM:.scm=.go)
@@ -159,7 +171,7 @@ IMAGE_GO = $(IMAGE_SCM:.scm=.go)
 ################################################################
 # TARGETS
 
-all: core tui audio sqlite
+all: core tui audio pictures sqlite
 
 core: $(CORE_LIB) $(CORE_GO)
 
@@ -175,6 +187,16 @@ ifneq ($(ENGINE_FOUND),yes)
 	@echo "libsndfile or libsamplerate not found: building (pip-tui audio) without sound"
 else ifneq ($(PULSE_FOUND),yes)
 	@echo "libpulse not found: building (pip-tui audio) without the sound server"
+endif
+
+PICTURE_LIBS =
+ifeq ($(IMAGE_FOUND),yes)
+PICTURE_LIBS += $(IMAGE_LIB)
+endif
+
+pictures: core $(PICTURE_LIBS) $(PICTURE_GO)
+ifneq ($(IMAGE_FOUND),yes)
+	@echo "libpng not found: building (pip-tui image) without the image extension"
 endif
 
 ifeq ($(SQLITE_FOUND),yes)
@@ -193,6 +215,12 @@ $(CORE_LIB): $(CORE_C:.c=.o)
 
 $(PNG_LIB): $(PNG_C:.c=.o)
 	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(PNG_LIBS) -o $@
+
+$(IMAGE_LIB): $(IMAGE_C:.c=.o)
+	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(PNG_LIBS) -lm -o $@
+
+image.o: image.c visibility.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PNG_CFLAGS) -c $< -o $@
 
 $(ENGINE_LIB): $(ENGINE_C:.c=.o)
 	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(ENGINE_LIBS) -o $@
@@ -253,6 +281,7 @@ png.go:
 audio.go: action.go event.go
 chiptune.go: audio.go
 radio.go: audio.go chiptune.go
+image.go:
 pip-image.go: pip-colors.go
 
 check: all
@@ -262,11 +291,14 @@ check-core: core
 	$(SCM_ENV) $(GUILE) ../tests/run-tests.scm --core
 
 install: installdirs all
-	$(INSTALL_DATA) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(DESTDIR)$(pkgguilesitedir)
-	$(INSTALL_DATA) $(CORE_GO) $(TUI_GO) $(AUDIO_GO) $(DESTDIR)$(pkgguileobjectdir)
+	$(INSTALL_DATA) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(PICTURE_SCM) $(DESTDIR)$(pkgguilesitedir)
+	$(INSTALL_DATA) $(CORE_GO) $(TUI_GO) $(AUDIO_GO) $(PICTURE_GO) $(DESTDIR)$(pkgguileobjectdir)
 	$(INSTALL_DATA) $(CORE_LIB) $(DESTDIR)$(guileextensiondir)
 ifeq ($(ENGINE_FOUND),yes)
 	$(INSTALL_DATA) $(ENGINE_LIB) $(DESTDIR)$(guileextensiondir)
+endif
+ifeq ($(IMAGE_FOUND),yes)
+	$(INSTALL_DATA) $(IMAGE_LIB) $(DESTDIR)$(guileextensiondir)
 endif
 ifeq ($(SQLITE_FOUND),yes)
 	$(INSTALL_DATA) $(SQLITE_SCM) $(DESTDIR)$(pkgguilesitedir)
@@ -284,13 +316,14 @@ uninstall:
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui.so
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-png.so
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-audio.so
+	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-image.so
 	-rmdir $(DESTDIR)$(pkgguilesitedir)
 	-rmdir $(DESTDIR)$(pkgguileobjectdir)
 
 clean:
 	-rm -f *.so *.o *.go
 
-TAGS: $(CORE_C) $(PNG_C) $(ENGINE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(SQLITE_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
+TAGS: $(CORE_C) $(PNG_C) $(IMAGE_C) $(ENGINE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(PICTURE_SCM) $(SQLITE_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
 	etags -o $@ $^
 
 installdirs:
@@ -298,4 +331,4 @@ installdirs:
 	  test -z "$$dir" || $(MKDIR) -p "$$dir"; \
 	done
 
-.PHONY: all core tui audio sqlite media image check check-core install install-media uninstall clean installdirs
+.PHONY: all core tui audio pictures sqlite media image check check-core install install-media uninstall clean installdirs

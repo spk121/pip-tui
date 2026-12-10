@@ -200,6 +200,17 @@ Phase 3 is complete; it ends at version 0.1.2.
 
 - [ ] Image widget: wrap `pip-image` and the PNG loader on the shared
       widget base; test dithering and palettes.
+  - [x] A new image module, `(pip-tui image)`, starting over from
+        `pip_png.c` and `pip-image.scm`: PNGs load as 8-bit RGB
+        through libpng's simplified API, shrink by averaging in linear
+        light, and render in sextant characters (2 x 3 pixels a cell),
+        each cell's pair of colours and pattern chosen by a search of
+        every pair of the palette's colours, by default xterm's 256.
+        `image-renderings` makes three sizes, fitted to 320 x 240,
+        160 x 120 and 80 x 60 pixels.  `tests/test-image.scm` checks
+        it, the search against a search of every pair and pattern.
+  - [ ] Draw a rendering in a widget, and take the old `png.scm`,
+        `pip-image.scm` and `pip_png.c` away.
 - [x] Audio engine: replace the single chiptune stream with the design
       in "Audio design" below.  The demos use it, and the old
       `(pip-tui pulseaudio)` is gone.

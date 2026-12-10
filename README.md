@@ -23,7 +23,9 @@ and for how the framework works.
 * libpulse, optional: without it, programs run without sound
 * libsndfile and libsamplerate, optional, for the new audio engine
   `(pip-tui audio)`, which also needs libpulse to make sound
-* libpng, only for `make media`
+* libpng, optional, for `(pip-tui image)`, which loads PNGs and
+  draws them with sextant block characters (U+1FB00 to U+1FB3B); also
+  for the older `make media`
 * guile-sqlite3, optional, for `make sqlite`: a version with the fixes
   in github.com/spk121/guile-sqlite3, not yet released
 * A terminal with 256 colours and a UTF-8 locale (for example
@@ -51,7 +53,7 @@ option out and `configure` finds ncursesw by itself.
 ## Building
 
 ```sh
-make              # core, TUI and audio modules, and sqlite if found
+make              # core, TUI, audio and image modules, and sqlite if found
 make core         # only the modules that don't need guile-ncurses
 make audio        # audio modules, with sound if libpulse is installed
 make sqlite       # database menus (needs guile-sqlite3)

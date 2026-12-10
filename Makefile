@@ -140,9 +140,10 @@ dist:
 	echo $(PACKAGE)-$(PACKAGE_VERSION) > .fname
 	-rm -rf `cat .fname`
 	mkdir `cat .fname`
-	mkdir `cat .fname`/pip-tui `cat .fname`/tests `cat .fname`/examples `cat .fname`/images `cat .fname`/scripts
+	mkdir `cat .fname`/pip-tui `cat .fname`/tests `cat .fname`/tests/images `cat .fname`/examples `cat .fname`/images `cat .fname`/scripts
 	cp --verbose pip-tui/*.scm pip-tui/*.[ch] pip-tui/Makefile `cat .fname`/pip-tui
 	cp --verbose tests/*.scm `cat .fname`/tests
+	cp --verbose tests/images/* `cat .fname`/tests/images
 	cp --verbose examples/*.scm `cat .fname`/examples
 	cp --verbose images/* `cat .fname`/images
 	cp --verbose scripts/*.scm `cat .fname`/scripts

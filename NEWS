@@ -49,6 +49,16 @@ pip-tui NEWS                                              -*- outline -*-
   length, and radio-tune! takes #:static for one tuning.  The station
   follows the static with no gap, and a live station is joined where
   it will be when the static ends.
+- New module (pip-tui image), a fresh start on images.  load-png reads
+  any PNG as 8-bit RGB (alpha is composed onto black), image-fit
+  shrinks it, averaging in linear light, and image->rendering draws it
+  in the sextant characters U+1FB00 to U+1FB3B, 2 x 3 pixels a cell:
+  for each cell, the pair of palette colours and the pattern with the
+  least error, by a search of every pair, by default of xterm's 256
+  colours.  A rendering is a u32vector of code points and u8vectors of
+  foreground and background indices.  image-renderings makes three, of
+  the image fitted to 320 x 240, 160 x 120 and 80 x 60 pixels.  The C
+  part is built by `make` when libpng is installed.
 - pip-boy-demo makes sound: its tabs clunk, and its RADIO page plays
   three chiptune stations, with static as it is tuned, at the volume
   its buttons set.
