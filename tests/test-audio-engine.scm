@@ -77,6 +77,10 @@
   (define short-path (write-wav "short.wav" 48000 2 100 (constant 0.5)))
   (define quiet-path (write-wav "quiet.wav" 48000 2 1000 (constant 0.0625)))
   (define mono44-path (write-wav "mono44.wav" 44100 1 44100 (constant 0.5)))
+  ;; 5.1, with 0.5 at the centre and 0.25 at the front left.
+  (define surround-path
+    (write-wav "surround.wav" 48000 6 4800
+               (lambda (f c) (case c ((2) 0.5) ((0) 0.25) (else 0)))))
   (define ramp-path (write-wav "ramp.wav" 48000 2 100 (lambda (f c) (/ (1+ f) 4096))))
   (define a-path (write-wav "a.wav" 48000 2 1000 (constant 0.25)))
   (define b-path (write-wav "b.wav" 48000 2 500 (constant 0.5)))
@@ -92,6 +96,7 @@
   (sample-load! 'short short-path)
   (sample-load! 'quiet quiet-path)
   (sample-load! 'mono44 mono44-path)
+  (sample-load! 'surround surround-path)
   (sample-load! 'ramp ramp-path)
 
   (test-equal "sample-duration" 1/10 (sample-duration 'const))
@@ -151,6 +156,13 @@
     (let ((bv (render 'effects 24000)))
       (and (< (abs (- (left bv 20000) 0.5)) 1e-3)
            (< (abs (- (right bv 20000) 0.5)) 1e-3))))
+  (%audio-reset!)
+  (effect-play! 'surround)
+  (let ((bv (render 'effects 1000)))
+    (test-assert "a file of more channels is mixed down: its centre on both sides"
+      (< (abs (- (right bv 500) (* 0.5 (sqrt 1/2)))) 1e-3))
+    (test-assert "and its first channel on the left"
+      (< (abs (- (left bv 500) (+ 0.25 (* 0.5 (sqrt 1/2))))) 1e-3)))
 
   ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
   ;; Loops

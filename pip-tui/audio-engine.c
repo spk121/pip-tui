@@ -117,20 +117,88 @@ typedef struct {
   double ratio;
   int eof;
   float *raw;                   /* AE_CHUNK frames of the file's channels */
+  float *mix;                   /* of more than 2 channels, the share of
+                                   each in the left and the right */
   float in[AE_CHUNK * AE_CHANNELS]; /* stereo frames not yet resampled */
   long in_frames;
   long in_used;
 } ae_decoder;
 
+/* The left and right of RAW, FRAMES frames of CHANNELS channels, into
+   OUT.  More than 2 channels are mixed down with MIX.  */
 static void
-to_stereo (const float *raw, int channels, float *out, long frames)
+to_stereo (const float *raw, int channels, const float *mix, float *out,
+           long frames)
 {
   for (long i = 0; i < frames; i++)
     {
       const float *f = raw + i * channels;
-      out[2 * i] = f[0];
-      out[2 * i + 1] = channels > 1 ? f[1] : f[0];
+      if (channels <= 2)
+        {
+          out[2 * i] = f[0];
+          out[2 * i + 1] = channels > 1 ? f[1] : f[0];
+        }
+      else
+        {
+          float l = 0, r = 0;
+          for (int c = 0; c < channels; c++)
+            {
+              l += mix[2 * c] * f[c];
+              r += mix[2 * c + 1] * f[c];
+            }
+          out[2 * i] = l;
+          out[2 * i + 1] = r;
+        }
     }
+}
+
+/* The shares in MIX of each of the CHANNELS (more than 2) of SF in the
+   left and the right: by the file's channel map if it has one, else
+   the first on the left, the second on the right and the rest on both,
+   as a centre is, at 1/sqrt 2, as a standard downmix has them.  */
+static void
+mix_down (SNDFILE *sf, int channels, float *mix)
+{
+  int *map = malloc (sizeof (int) * channels);
+  int have_map = map
+    && sf_command (sf, SFC_GET_CHANNEL_MAP_INFO, map,
+                   (int) (sizeof (int) * channels)) == SF_TRUE;
+  for (int c = 0; c < channels; c++)
+    {
+      float l = (float) M_SQRT1_2, r = (float) M_SQRT1_2;
+      if (have_map)
+        switch (map[c])
+          {
+          case SF_CHANNEL_MAP_LEFT:
+          case SF_CHANNEL_MAP_FRONT_LEFT:
+          case SF_CHANNEL_MAP_REAR_LEFT:
+          case SF_CHANNEL_MAP_SIDE_LEFT:
+          case SF_CHANNEL_MAP_FRONT_LEFT_OF_CENTER:
+          case SF_CHANNEL_MAP_TOP_FRONT_LEFT:
+          case SF_CHANNEL_MAP_TOP_REAR_LEFT:
+            l = 1, r = 0;
+            break;
+          case SF_CHANNEL_MAP_RIGHT:
+          case SF_CHANNEL_MAP_FRONT_RIGHT:
+          case SF_CHANNEL_MAP_REAR_RIGHT:
+          case SF_CHANNEL_MAP_SIDE_RIGHT:
+          case SF_CHANNEL_MAP_FRONT_RIGHT_OF_CENTER:
+          case SF_CHANNEL_MAP_TOP_FRONT_RIGHT:
+          case SF_CHANNEL_MAP_TOP_REAR_RIGHT:
+            l = 0, r = 1;
+            break;
+          case SF_CHANNEL_MAP_LFE:
+            l = 0, r = 0;
+            break;
+          default:
+            break;
+          }
+      else if (c < 2)
+        l = c == 0, r = c == 1;
+      mix[2 * c] = l;
+      mix[2 * c + 1] = r;
+    }
+  free (map);
 }
 
 static void
@@ -156,6 +224,7 @@ dec_close (ae_decoder *d)
   if (d->src)
     src_delete (d->src);
   free (d->raw);
+  free (d->mix);
   d->sf = NULL;
   d->src = NULL;
   d->raw = NULL;
@@ -203,7 +272,13 @@ dec_open (ae_decoder *d, const char *path, int64_t start, char *err, size_t errl
     }
   d->channels = info.channels;
   d->raw = malloc (sizeof (float) * AE_CHUNK * info.channels);
-  if (!d->raw)
+  if (info.channels > 2)
+    {
+      d->mix = malloc (sizeof (float) * 2 * info.channels);
+      if (d->mix)
+        mix_down (d->sf, info.channels, d->mix);
+    }
+  if (!d->raw || (info.channels > 2 && !d->mix))
     {
       snprintf (err, errlen, "out of memory");
       dec_close (d);
@@ -339,7 +414,7 @@ dec_read (ae_decoder *d, float *out, long max)
           d->eof = 1;
           return 0;
         }
-      to_stereo (d->raw, d->channels, out, n);
+      to_stereo (d->raw, d->channels, d->mix, out, n);
       return n;
     }
   for (;;)
@@ -353,7 +428,7 @@ dec_read (ae_decoder *d, float *out, long max)
               d->eof = 1;
               n = 0;
             }
-          to_stereo (d->raw, d->channels, d->in, n);
+          to_stereo (d->raw, d->channels, d->mix, d->in, n);
           d->in_frames = n;
           d->in_used = 0;
         }
