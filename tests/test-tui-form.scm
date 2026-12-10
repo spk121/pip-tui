@@ -10,6 +10,7 @@
              (tests screen)
              (pip-tui tui-widget)
              (pip-tui tui-label)
+             ((pip-tui tui-action) #:select (input-hook))
              (pip-tui tui-form))
 
 (test-begin "tui-form")
@@ -26,10 +27,20 @@
 (define (type str) (string->list str))
 
 (with-test-screen (12 40)
-  (apply feed (append (type "Nate") '(#\newline) (type "12") '(#\newline)))
+  (apply feed (append (type "Nell") '(#\newline) (type "12") '(#\newline)))
   (test-equal "Enter moves through the fields, and submits on the last"
-    '((name . "Nate") (level . "12"))
+    '((name . "Nell") (level . "12"))
     (run-form '((name "Name" 10) (level "Level" 3)))))
+
+(with-test-screen (12 40)
+  (let* ([seen '()]
+         [note! (lambda (input) (set! seen (cons input seen)))])
+    (add-hook! input-hook note!)
+    (apply feed (append (type "ab") '(#\newline)))
+    (run-form '((name "Name" 10)))
+    (remove-hook! input-hook note!)
+    (test-equal "each key the form reads runs the input hook"
+      '(#\a #\b #\newline) (reverse seen))))
 
 (with-test-screen (12 40)
   (apply feed (append (type "x") '(#\esc)))
@@ -41,8 +52,8 @@
 
 (with-test-screen (12 40)
   (feed #\newline)
-  (test-equal "a field starts with its default" '((name . "Nate"))
-    (run-form '((name "Name" 10 #:default "Nate")))))
+  (test-equal "a field starts with its default" '((name . "Nell"))
+    (run-form '((name "Name" 10 #:default "Nell")))))
 
 (with-test-screen (12 40)
   (apply feed (append '(#\tab) (type "B") (list KEY_BTAB) (type "A")
@@ -55,8 +66,8 @@
   (apply feed (append (list KEY_BACKSPACE KEY_HOME KEY_DC) (type "n")
                       (list KEY_END) (type "s") (list KEY_LEFT KEY_LEFT KEY_RIGHT)
                       (type "!") '(#\newline)))
-  (test-equal "the editing keys" '((name . "natee!s"))
-    (run-form '((name "Name" 10 #:default "Natee")))))
+  (test-equal "the editing keys" '((name . "nelle!s"))
+    (run-form '((name "Name" 10 #:default "Nelle")))))
 
 (with-test-screen (12 40)
   (apply feed (append (type "99") '(#\newline)

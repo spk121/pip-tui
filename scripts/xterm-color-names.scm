@@ -13,18 +13,18 @@
     ;; These first sixteen colors aren't reliable, as some terminals
     ;; like to replace them with other palettes.
     ;; (0  #x000000)
-    ;; (1  #x800000)
-    ;; (2  #x008000)
-    ;; (3  #x808000)
-    ;; (4  #x000080)
-    ;; (5  #x800080)
-    ;; (6  #x008080)
-    ;; (7  #xc0c0c0)
-    ;; (8  #x808080)
+    ;; (1  #xcd0000)
+    ;; (2  #x00cd00)
+    ;; (3  #xcdcd00)
+    ;; (4  #x0000ee)
+    ;; (5  #xcd00cd)
+    ;; (6  #x00cdcd)
+    ;; (7  #xe5e5e5)
+    ;; (8  #x7f7f7f)
     ;; (9  #xff0000)
     ;; (10  #x00ff00)
     ;; (11  #xffff00)
-    ;; (12  #x0000ff)
+    ;; (12  #x5c5cff)
     ;; (13  #xff00ff)
     ;; (14  #x00ffff)
     ;; (15  #xffffff)
@@ -1063,7 +1063,7 @@
 
 
 ;; These are *not* from rgb.txt, but are instead,
-;; color names I've added for the PipBoy application.
+;; color names I've added for the wrist-computer application.
 ;; 00 5f=95 87=135 af=175  d7=215 ff=255
 
 (define *pip-color-names*

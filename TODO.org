@@ -5,10 +5,11 @@
    A block of text in a panel, maybe with a frame.
 
    It has no return value.
-** TODO terminal
-   Implemented as tui-terminal: revealed text and selectable links work.
-   Still to do: the sounds (Phase 4) and clicking to reveal all text
-   (Enter does it now).
+** DONE terminal
+   Implemented as tui-terminal, a tui-typewriter with selectable links.
+   A click or Enter shows all the text; typeclick-attach! makes the
+   sound for each character, and drivegrind-attach! the hard-drive
+   grinding as it starts.
 
    Param: text maybe containing selectable links
 
@@ -24,8 +25,9 @@
 
    Returns the selected on-screen link, if any.
 ** DONE big dialog
-   Implemented as tui-dialog, with tui-button for its buttons.  The
-   hover and click sounds wait for the effects loop (Phase 4).
+   Implemented as tui-dialog, with tui-button for its buttons;
+   buttonhover-attach! and buttonclick-attach! make the hover and
+   click sounds.
 
    Param: text button-one-text button-two-text
 
@@ -89,7 +91,10 @@
    A label and a progress bar.
 
    No return value.
-** TODO block-drawing image
+** DONE block-drawing image
+   Implemented as (pip-tui image), which renders a PNG in sextant
+   characters, and (pip-tui tui-image), which draws it.
+
    Param: an array of argb32
 
    Draws the array with block drawing characters.
@@ -118,7 +123,10 @@
    and displays the lat, lon.  Ideally, it would also conver that
    lat/lon into a neighborhood name.
 
-** TODO audio stream
+** DONE audio stream
+   Implemented as stream-source in (pip-tui audio), which plays a
+   stream through ffmpeg, and stream stations in (pip-tui radio).
+
    This non-visual widget plays an ogg stream from Icecast.
 
 * Libraries
@@ -128,9 +136,8 @@
    the chiptune generator.  See "Audio design" in PLAN.md.
 ** Audio streaming
    The radio widget plays online radio stations, through the music
-   stream.  Open question: feed an Icecast stream to libsndfile, or
-   run mpv as a child process.  IceCast2 is probably the way to send
-   that data, for testing.
+   stream.  Decided: ffmpeg as a child process, which deals with the
+   protocol, the codec and reconnecting (stream-source).
 ** GPS Position
    One widget shows the name of the region.  Can't do that without
    a position database, but, we could show the GPS position.
@@ -139,8 +146,9 @@
    (pip-tui sqlite-menu) shows SQLite queries in list menus and keeps
    them up to date, with guile-sqlite3.
 ** Images
-   Some widgets have images.  Need a library to decode an image to
-   an ARGB32 array, and then convert that into ASCII graphics.
+   Some widgets have images.  Decided: libpng's simplified API loads
+   a PNG as RGB, and (pip-tui image) renders it in sextant characters
+   in xterm's 256 colours.
 ** Raster graphics
    To be really stupid, you could use the xterm Tektronic drawin
    primitives, but, most terminals don't support those.

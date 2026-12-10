@@ -34,11 +34,11 @@
 
 (define aid
   (tui-list-menu-new 0 0 1 1
-                     '("Stimpak" "RadAway" ("Rad-X" #:disabled #t)
-                       "Buffout" ("Jet" #:data jet) ("Psycho" #:disabled #t)
-                       "Mentats" "Med-X" "Nuka-Cola Quantum, ice cold, from the vending machine"
-                       "Purified Water" "Dirty Water" "Iguana on a Stick"
-                       "Fancy Lads Snack Cakes" "Sugar Bombs" "Cram")
+                     '("Syrette" "RadFlush" ("Iodex" #:disabled #t)
+                       "Bulk-Up" ("Joy" #:data joy) ("Frenzy" #:disabled #t)
+                       "Mindrex" "Dolax" "Fizz-Cola Quasar, ice cold, from the vending machine"
+                       "Purified Water" "Dirty Water" "Lizard on a Stick"
+                       "Golden Snack Cakes" "Frosted Crunchies" "Canned Meat")
                      #:layout (lambda (lines cols)
                                 (list 0 0 (- lines 4) (quotient cols 2)))
                      #:border-type 'border-light
@@ -48,8 +48,8 @@
 
 (define quests
   (tui-alphabetical-list-menu-new 0 0 1 1
-                     '("Out of the Fire" "Reunions" "Dangerous Minds"
-                       ("The Molecular Level" #:disabled #t) "Nuclear Family")
+                     '("Out of the Ashes" "Old Friends" "Mind Games"
+                       ("The Deep Lab" #:disabled #t) "Family Ties")
                      #:layout (lambda (lines cols)
                                 (list 1 (+ 1 (quotient cols 2))
                                       (- lines 6) (- cols (quotient cols 2) 2)))

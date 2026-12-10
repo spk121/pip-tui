@@ -35,7 +35,7 @@
 ;;; The entries are given as a list.  Each element is either a string,
 ;;; or a list of a string followed by keywords and values:
 ;;;
-;;;   '("Stimpak" "RadAway" ("Rad-X" #:disabled #t) ("Jet" #:data jet))
+;;;   '("Syrette" "RadFlush" ("Iodex" #:disabled #t) ("Joy" #:data joy))
 ;;;
 ;;;   #:disabled BOOL   if true, the entry cannot be chosen
 ;;;   #:data VALUE      any value to keep with the entry
@@ -55,7 +55,7 @@
 ;;; a label, called its key, and a value.  Its entries may also be
 ;;; given as pairs or as lists with the value after the key:
 ;;;
-;;;   '(("Strength" . "5") ("Perception" "7" #:disabled #t) "Luck")
+;;;   '(("Strength" . "5") ("Resilience" "7" #:disabled #t) "Grit")
 ;;;
 ;;; The keys are in a column as wide as the widest key, but no more
 ;;; than half the menu, or #:key-width columns; the values follow after

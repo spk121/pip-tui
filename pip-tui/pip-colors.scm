@@ -23,19 +23,19 @@
 (define *xterm-colors*
   '(
     (0  #x000000)
-    (1  #x800000)
-    (2  #x008000)			; DefaultGreen
-    (3  #x808000)
-    (4  #x000080)
-    (5  #x800080)
-    (6  #x008080)
-    (7  #xc0c0c0)			; Default White
+    (1  #xcd0000)
+    (2  #x00cd00)			; DefaultGreen
+    (3  #xcdcd00)
+    (4  #x0000ee)
+    (5  #xcd00cd)
+    (6  #x00cdcd)
+    (7  #xe5e5e5)			; Default White
 
-    (8  #x808080)
+    (8  #x7f7f7f)
     (9  #xff0000)
     (10  #x00ff00)			; Default Bright Green
     (11  #xffff00)
-    (12  #x0000ff)
+    (12  #x5c5cff)
     (13  #xff00ff)
     (14  #x00ffff)
     (15  #xffffff)			; Default Bright White
@@ -399,28 +399,65 @@ level from 0 to 10"
 ;; COLOR PAIR MANAGER
 
 
-;; An alist
-;; Key is 256 * bg-color-index + fg-color-index
-;; Value is an ncurses color-pair index.
-;; Initializes new pair as necessary.
-(define *color-pair-alist* '())
+;; The colour pairs made so far: a hash table from 256 * background +
+;; foreground to the ncurses colour pair.  An image can need a thousand
+;; pairs, so they are looked up by hash.
+(define *color-pairs* (make-hash-table))
 (define *next-avail-color-pair* 1)
+;; The pairs made, as (KEY . PAIR), for finding the nearest when no
+;; more can be made.
+(define *made-pairs* '())
+
+(define *xterm-rgb*
+  (let ((v (make-vector 256 0)))
+    (for-each (lambda (e) (vector-set! v (car e) (cadr e))) *xterm-colors*)
+    v))
+
+(define (rgb-distance2 a b)
+  (let ((d (lambda (shift) (- (logand #xff (ash a (- shift)))
+                              (logand #xff (ash b (- shift)))))))
+    (+ (expt (d 16) 2) (expt (d 8) 2) (expt (d 0) 2))))
+
+(define (nearest-made-pair fg bg)
+  ;; The pair already made whose colours are nearest FG and BG.
+  (let ((fg-rgb (vector-ref *xterm-rgb* fg))
+        (bg-rgb (vector-ref *xterm-rgb* bg)))
+    (let loop ((made *made-pairs*) (best 0) (best-d #f))
+      (if (null? made)
+          best
+          (let* ((key (caar made))
+                 (d (+ (rgb-distance2 fg-rgb (vector-ref *xterm-rgb* (logand key 255)))
+                       (rgb-distance2 bg-rgb (vector-ref *xterm-rgb* (ash key -8))))))
+            (if (or (not best-d) (< d best-d))
+                (loop (cdr made) (cdar made) d)
+                (loop (cdr made) best best-d)))))))
 
 (define (color-indices-get-color-pair-index fg-color-index bg-color-index)
   "Given foreground and background xterm color indices, it returns
-the color pair index associated with this pair."
+the color pair index associated with this pair.  The pair is made the
+first time it is asked for.  When ncurses can make no more pairs, it
+returns the pair already made whose colours are nearest."
   (let ((key (+ fg-color-index (* 256 bg-color-index))))
-    (or (assq-ref *color-pair-alist* key)
-	(begin
-	  (set! *color-pair-alist* (assq-set! *color-pair-alist* key *next-avail-color-pair*))
-	  (init-pair! *next-avail-color-pair* fg-color-index bg-color-index)
-	  (set! *next-avail-color-pair* (1+ *next-avail-color-pair*))
-	  (1- *next-avail-color-pair*)))))
+    (or (hashv-ref *color-pairs* key)
+        (let ((pair (if (and (< *next-avail-color-pair* (color-pairs))
+                             ;; guile-ncurses takes pairs up to 32767,
+                             ;; and throws past that.
+                             (false-if-exception
+                              (init-pair! *next-avail-color-pair*
+                                          fg-color-index bg-color-index)))
+                        (let ((p *next-avail-color-pair*))
+                          (set! *next-avail-color-pair* (1+ p))
+                          (set! *made-pairs* (acons key p *made-pairs*))
+                          p)
+                        (nearest-made-pair fg-color-index bg-color-index))))
+          (hashv-set! *color-pairs* key pair)
+          pair))))
 
 (define (color-pairs-reset!)
   "Forget the colour pairs made so far.  Colour pairs belong to an
 ncurses screen, so call this after making a new screen with newterm."
-  (set! *color-pair-alist* '())
+  (set! *color-pairs* (make-hash-table))
+  (set! *made-pairs* '())
   (set! *next-avail-color-pair* 1))
 
 (define (pip-green-levels-get-color-pair-index fg bg)

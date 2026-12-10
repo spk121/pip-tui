@@ -13,6 +13,8 @@
   #:export (
 	    main-loop
 	    enqueue-symbolic-action
+	    input-hook
+	    run-input-hook
 	    ))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -52,6 +54,40 @@
 	  (set! *symbolic-actions* (cdr *symbolic-actions*))
 	  ret))))
 
+;; INPUT HOOK
+
+;; input-hook is run with each thing the user does: a key, as getch
+;; returns it, a character or a key code such as KEY_UP, or a mouse
+;; button press or click, as getmouse returns it, a list (ID X Y Z
+;; BUTTON-STATE).  Mouse movements and button releases do not run it,
+;; nor does a resize.  The main loop runs it before handling the
+;; event, and tui-form-run for each key the form reads.  It is how
+;; (pip-tui audio)'s keyclick-attach! makes keys click:
+;;
+;;   (add-hook! input-hook (lambda (input) ...))
+
+(define input-hook (make-hook 1))
+
+(define BUTTON_PRESSES
+  (logior BUTTON1_PRESSED BUTTON1_CLICKED BUTTON1_DOUBLE_CLICKED BUTTON1_TRIPLE_CLICKED
+          BUTTON2_PRESSED BUTTON2_CLICKED BUTTON2_DOUBLE_CLICKED BUTTON2_TRIPLE_CLICKED
+          BUTTON3_PRESSED BUTTON3_CLICKED BUTTON3_DOUBLE_CLICKED BUTTON3_TRIPLE_CLICKED
+          BUTTON4_PRESSED BUTTON4_CLICKED BUTTON4_DOUBLE_CLICKED BUTTON4_TRIPLE_CLICKED
+          BUTTON5_PRESSED BUTTON5_CLICKED BUTTON5_DOUBLE_CLICKED BUTTON5_TRIPLE_CLICKED))
+
+(define (run-input-hook input)
+  "Run input-hook with INPUT, a key or a mouse event as getch and
+getmouse return them, if it is something the user did on purpose: any
+key but KEY_RESIZE and KEY_MOUSE, or a mouse event with a button press
+or click in it."
+  (when (cond
+         [(char? input) #t]
+         [(integer? input) (not (memv input (list KEY_RESIZE KEY_MOUSE)))]
+         [(and (list? input) (= (length input) 5) (integer? (list-ref input 4)))
+          (not (zero? (logand (list-ref input 4) BUTTON_PRESSES)))]
+         [else #f])
+    (run-hook input-hook input)))
+
 (define (wait-for-input seconds)
   "Wait up to SECONDS for a key, mouse or resize event on the standard
 screen and return it, or return #f if none arrived."
@@ -59,8 +95,16 @@ screen and return it, or return #f if none arrived."
   (let ([c (getch (stdscr))])
     (cond
      [(eqv? c KEY_RESIZE) (resize-event-new '())]
-     [(eqv? c KEY_MOUSE)  (mouse-event-new (getmouse))]
-     [(or (char? c) (integer? c)) (kbd-event-new c)]
+     ;; getmouse gives #f for a mouse report ncurses could not read.
+     [(eqv? c KEY_MOUSE)
+      (let ([m (getmouse)])
+        (and m
+             (begin
+               (run-input-hook m)
+               (mouse-event-new m))))]
+     [(or (char? c) (integer? c))
+      (run-input-hook c)
+      (kbd-event-new c)]
      [else #f])))
 
 (define (main-loop amap)

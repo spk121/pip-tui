@@ -23,19 +23,19 @@
   (let ([m (tui-description-menu-new
             0 0 5 24
             '(("Strength" . "5")
-              ("Perception" "7" #:disabled #t)
-              "Luck"
-              ("Charisma" "3" #:data cha)))])
+              ("Resilience" "7" #:disabled #t)
+              "Grit"
+              ("Presence" "3" #:data cha)))])
     (test-equal "keys in a column, values after it"
-      '("Strength    5" "Perception  7" "Luck" "Charisma    3" "")
+      '("Strength    5" "Resilience  7" "Grit" "Presence    3" "")
       (region 0 0 5 24))
     (test-equal "labels are the keys"
-      '("Strength" "Perception" "Luck" "Charisma") (tui-list-menu-labels m))
+      '("Strength" "Resilience" "Grit" "Presence") (tui-list-menu-labels m))
     (test-equal "value of a pair" "5" (tui-list-menu-value m "Strength"))
     (test-equal "value in a list" "7" (tui-list-menu-value m 1))
-    (test-equal "no value" #f (tui-list-menu-value m "Luck"))
+    (test-equal "no value" #f (tui-list-menu-value m "Grit"))
     (test-equal "keywords after the value" '(#f cha)
-      (list (tui-list-menu-enabled? m 1) (tui-list-menu-data m "Charisma")))
+      (list (tui-list-menu-enabled? m 1) (tui-list-menu-data m "Presence")))
     (test-equal "the whole current line is reversed"
       (list (list bg fg) (list bg fg))
       (list (screen-colors 0 0) (screen-colors 0 12)))
@@ -85,23 +85,23 @@
 ;; Info menu
 
 (define aid
-  '(("Stimpak" . "Restores a small amount of health over time.")
-    ("Rad-X" . "Raises radiation resistance.")
-    ("Jet" . "")
-    ("Mentats" . "Raises Intelligence and Perception for a while, at some risk of addiction.")
+  '(("Syrette" . "Restores a small amount of health over time.")
+    ("Iodex" . "Raises radiation resistance.")
+    ("Joy" . "")
+    ("Mindrex" . "Raises Intelligence and Resilience for a while, at some risk of addiction.")
     ("Water" . "Wet.")))
 
 (with-test-screen (16 40)
   (let ([m (tui-info-menu-new 0 0 14 28 aid)])
     (test-equal "long values word-wrap, so entries differ in height"
-      '("Stimpak  Restores a small"
+      '("Syrette  Restores a small"
         "         amount of health"
         "         over time."
-        "Rad-X    Raises radiation"
+        "Iodex    Raises radiation"
         "         resistance."
-        "Jet"
-        "Mentats  Raises Intelligence"
-        "         and Perception for"
+        "Joy"
+        "Mindrex  Raises Intelligence"
+        "         and Resilience for"
         "         a while, at some"
         "         risk of addiction."
         "Water    Wet."
@@ -112,56 +112,56 @@
     (test-equal "every line of the current entry is reversed"
       (list (list bg fg) (list bg fg) (list fg bg))
       (map (lambda (y) (screen-colors y 12)) '(0 2 3)))
-    (tui-list-menu-set-value! m "Jet" "Speeds you up.")
+    (tui-list-menu-set-value! m "Joy" "Speeds you up.")
     (test-equal "set-value! re-wraps"
-      '("Jet      Speeds you up." "Mentats  Raises Intelligence")
+      '("Joy      Speeds you up." "Mindrex  Raises Intelligence")
       (region 5 0 2 28))
     (tui-description-menu-set-wrap! m #f)
     (test-equal "turning off wrapping cuts values off instead"
-      '("Stimpak  Restores a small a…" "Rad-X    Raises radiation r…" "Jet      Speeds you up.")
+      '("Syrette  Restores a small a…" "Iodex    Raises radiation r…" "Joy      Speeds you up.")
       (region 0 0 3 28))))
 
 ;; A short info menu, to scroll entries of different heights.
 (with-test-screen (16 40)
   (let ([m (tui-info-menu-new 0 0 4 28 aid)])
     (test-equal "↓ when lines are hidden below"
-      '("Stimpak  Restores a small"
+      '("Syrette  Restores a small"
         "         amount of health"
         "         over time."
-        "Rad-X    Raises radiation  ↓")
+        "Iodex    Raises radiation  ↓")
       (region 0 0 4 28))
     (press m KEY_DOWN)
     (test-equal "scrolls only as far as needed to show the current entry"
       '("         amount of health  ↑"
         "         over time."
-        "Rad-X    Raises radiation"
+        "Iodex    Raises radiation"
         "         resistance.       ↓")
       (region 0 0 4 28))
     (press m KEY_DOWN KEY_DOWN)
     (test-equal "an entry taller than the menu shows from its top"
-      '("Mentats  Raises            ↑"
+      '("Mindrex  Raises            ↑"
         "         Intelligence and"
-        "         Perception for a"
+        "         Resilience for a"
         "         while, at some    ↓")
       (region 0 0 4 28))
     (press m KEY_DOWN)
     (test-equal "Down scrolls through a tall entry"
       '("         Intelligence and  ↑"
-        "         Perception for a"
+        "         Resilience for a"
         "         while, at some"
         "         risk of addiction.↓")
       (region 0 0 4 28))
-    (test-equal "without leaving it" "Mentats" (tui-list-menu-current-label m))
+    (test-equal "without leaving it" "Mindrex" (tui-list-menu-current-label m))
     (tui-list-menu-update-entries! m aid)
     (test-equal "updating with the same entries keeps the view"
       '("         Intelligence and  ↑"
-        "         Perception for a"
+        "         Resilience for a"
         "         while, at some"
         "         risk of addiction.↓")
       (region 0 0 4 28))
     (press m KEY_DOWN)
     (test-equal "then moves on, with the top entry starting above the menu"
-      '("         Perception for a  ↑"
+      '("         Resilience for a  ↑"
         "         while, at some"
         "         risk of addiction."
         "Water    Wet.")
@@ -169,35 +169,35 @@
     (test-equal "to the next entry" "Water" (tui-list-menu-current-label m))
     (press m KEY_UP)
     (test-equal "Up onto a tall entry shows it from its top"
-      '("Mentats  Raises            ↑"
+      '("Mindrex  Raises            ↑"
         "         Intelligence and"
-        "         Perception for a"
+        "         Resilience for a"
         "         while, at some    ↓")
       (region 0 0 4 28))
-    (test-equal "Up got there" "Mentats" (tui-list-menu-current-label m))
+    (test-equal "Up got there" "Mindrex" (tui-list-menu-current-label m))
     (press m KEY_DOWN KEY_UP)
     (test-equal "Up scrolls back through a tall entry scrolled down"
-      '("Mentats  Raises            ↑"
+      '("Mindrex  Raises            ↑"
         "         Intelligence and"
-        "         Perception for a"
+        "         Resilience for a"
         "         while, at some    ↓")
       (region 0 0 4 28))
-    (test-equal "still on it" "Mentats" (tui-list-menu-current-label m))
+    (test-equal "still on it" "Mindrex" (tui-list-menu-current-label m))
     (press m KEY_HOME)
     (press m KEY_NPAGE)
     (test-equal "Page Down passes the entries that fit in a screenful"
-      "Jet" (tui-list-menu-current-label m))
+      "Joy" (tui-list-menu-current-label m))
     (press m KEY_NPAGE)
-    (test-equal "and at least one" "Mentats" (tui-list-menu-current-label m))
+    (test-equal "and at least one" "Mindrex" (tui-list-menu-current-label m))
     (press m KEY_HOME)
     (take-symbolic-actions!)
     (click m 2 20)
     (test-equal "a click on a later line of an entry chooses it"
       '(focus-request list-menu-select)
       (map car (take-symbolic-actions!)))
-    (test-equal "it was already current" "Stimpak" (tui-list-menu-current-label m))
+    (test-equal "it was already current" "Syrette" (tui-list-menu-current-label m))
     (click m 3 2)
     (test-equal "a click on the next entry chooses that one"
-      "Rad-X" (tui-list-menu-current-label m))))
+      "Iodex" (tui-list-menu-current-label m))))
 
 (test-end "tui-description-menu")

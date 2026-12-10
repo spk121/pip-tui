@@ -8,6 +8,7 @@
              (pip-tui time)
              (pip-tui event)
              (pip-tui tui-widget)
+             (pip-tui tui-typewriter)
              (pip-tui tui-terminal))
 
 (test-begin "tui-terminal")
@@ -43,26 +44,35 @@
         (test-equal "part of the text shows, at 74 characters a second"
           "Choose o" (car (region 0 0 1 20)))
         (test-equal "the rest is still hidden" "" (cadr (region 0 0 2 20)))
-        (take-symbolic-actions!)
-        (widget-handle-event t (idle-event-new (now) 0.01))
-        (test-equal "an idle event with no time passed reveals nothing more"
-          "Choose o" (car (region 0 0 1 20)))
-        (test-equal "and makes no sound" '() (take-symbolic-actions!))
-        ;; Lines are padded to the full width, so the second line
-        ;; starts after 20 characters, and "[First" ends at 26.
-        (advance! (/ 18.0 cps))
-        (widget-handle-event t (idle-event-new (now) 0.01))
-        (test-equal "idle events reveal more as time passes"
-          '("Choose one." "[First" "") (region 0 0 3 20))
-        (test-assert "with a sound for each new character"
-          (memq 'sound-terminal-glyph-new (map car (take-symbolic-actions!))))))))
+        (let ([heard '()])
+          (define (note! w str) (set! heard (cons str heard)))
+          (add-hook! typewriter-hook note!)
+          (widget-handle-event t (idle-event-new (now) 0))
+          (test-equal "an idle event with no time passed types nothing more"
+            "Choose o" (car (region 0 0 1 20)))
+          (test-equal "and makes no sound" '() heard)
+          ;; "ne.", the line end and "[First": 10 characters.
+          (widget-handle-event t (idle-event-new (now) (/ 10.5 cps)))
+          (test-equal "idle events type more, at its rate"
+            '("Choose one." "[First" "") (region 0 0 3 20))
+          (test-equal "running typewriter-hook with the characters typed"
+            '("ne.[First") heard)
+          (remove-hook! typewriter-hook note!))))))
 
 (with-test-screen (10 30)
-  (let ([t (tui-terminal-new 0 0 4 20 text #:draw-start-time 0)])
+  (let* ([sounds 0]
+         [note! (lambda args (set! sounds (1+ sounds)))]
+         [t (begin
+              (add-hook! typewriter-start-hook note!)
+              (add-hook! typewriter-hook note!)
+              (tui-terminal-new 0 0 4 20 text #:draw-start-time 0))])
+    (remove-hook! typewriter-start-hook note!)
+    (remove-hook! typewriter-hook note!)
+    (test-equal "catching up with a start time long ago makes no sound" 0 sounds)
     (test-equal "a start time long ago shows all the text"
       '("Choose one." "[First link]" "[Second link]" "") (region 0 0 4 20))
-    (test-assert "and says the drawing has ended"
-      (memq 'sound-terminal-drawing-end (map car (take-symbolic-actions!))))))
+    (test-assert "and says it is done"
+      (memq 'typewriter-done (map car (take-symbolic-actions!))))))
 
 (with-test-screen (10 30)
   (let ([t (tui-terminal-new 0 0 2 20 (lambda () "From a procedure")
@@ -131,9 +141,33 @@
 (with-test-screen (10 30)
   (let ([t (tui-terminal-new 0 0 2 20 "One\nTwo\n[Below the bottom]"
                              #:draw-start-time 0)])
-    (test-equal "a link below the bottom does not break the drawing"
-      '("One" "⋮") (region 0 0 2 20))
+    (test-equal "a link below the bottom is scrolled to"
+      '("Two" "[Below the bottom]") (region 0 0 2 20))
     (test-equal "and nothing is drawn under the terminal" "" (car (region 2 0 1 20)))))
+
+(with-test-screen (10 30)
+  (let* ([chosen #f]
+         [t (tui-terminal-new 0 0 3 20 "[Top]\nOne\nTwo\nThree\n[Bottom]"
+                              #:draw-start-time 0
+                              #:completion-cb
+                              (lambda (t) (set! chosen (tui-terminal-hotspot-cur t))))]
+         [fg (widget-text-color t)])
+    (test-equal "when all is typed, it scrolls back to the first link"
+      '("[Top]" "One" "Two") (region 0 0 3 20))
+    (press t KEY_DOWN)
+    (test-equal "Down scrolls to show the next"
+      '("Two" "Three" "[Bottom]") (region 0 0 3 20))
+    (test-equal "drawn in reverse where it now is" fg (cadr (screen-colors 2 0)))
+    (press t KEY_UP)
+    (test-equal "Up scrolls back" "[Top]" (car (region 0 0 1 20)))
+    (press t KEY_DOWN)
+    (click t 2 2)
+    (test-equal "a click on a link of the scrolled text chooses it" 1 chosen)))
+
+(with-test-screen (10 30)
+  (let ([t (tui-terminal-new 0 0 3 20 "One two" #:draw-start-time (+ (now) 100))])
+    (widget-handle-event t (idle-event-new (now) 1))
+    (test-equal "nothing is typed before the start time" "" (car (region 0 0 1 20)))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Properties

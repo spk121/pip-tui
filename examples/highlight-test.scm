@@ -14,7 +14,7 @@
 (define label3 (tui-label-new 15 40 4 40
 			      #:text-color COLOR_INDEX_PIPGREEN2
 			      #:bg-color COLOR_INDEX_BLACK
-			      #:text "Strength is a measurement of your raw physical power. It affects how much you can carry, and the damage of all melee attacks."))
+			      #:text "Strength is how hard you can push, pull and lift. It sets how much you can carry, and how hard a blow you can land with a crowbar."))
 (render-highlight (%tui-label-get-panel label3) 0 10 3 38
 		  #:coords-list (window-relative-coords (%tui-label-get-panel label3)))
 (curs-set 0)

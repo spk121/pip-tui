@@ -5,10 +5,10 @@
 ;;;
 ;;;   (use-modules (pip-tui pip-tui))
 ;;;
-;;; The audio module (pip-tui pulseaudio), the support libraries
-;;; (pip-tui gpsd) and (pip-tui sqlite-menu), and the multimedia modules
-;;; ((pip-tui png), (pip-tui pip-image)), built by `make media', are not
-;;; re-exported here.
+;;; The audio modules ((pip-tui audio), (pip-tui chiptune) and
+;;; (pip-tui radio)), the support libraries
+;;; (pip-tui gpsd) and (pip-tui sqlite-menu), and the image modules
+;;; ((pip-tui image) and (pip-tui tui-image)) are not re-exported here.
 
 (define-module (pip-tui pip-tui))
 
@@ -23,6 +23,7 @@
     (pip-tui pip-colors)
     (pip-tui tui-widget)
     (pip-tui tui-label)
+    (pip-tui tui-typewriter)
     (pip-tui tui-progress-bar)
     (pip-tui tui-terminal)
     (pip-tui tui-menubar)

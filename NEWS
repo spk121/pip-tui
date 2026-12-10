@@ -1,6 +1,137 @@
 pip-tui NEWS                                              -*- outline -*-
 
-* Version 0.1.2 (end of Phase 3; not an official release)
+* Version 0.1.3
+
+- The first part of the new audio engine, (pip-tui audio), described in
+  PLAN.md's "Audio design".  It mixes effects, two loops, music and a
+  voice, decodes and resamples sound files with libsndfile and
+  libsamplerate, plays music sources one after another with no gap,
+  and ducks the music under the voice.  `audio-open` connects it to
+  the sound server with four streams: music and voice with half a
+  second of buffer, ambient loops with 200 ms, and effects with 25 ms;
+  a feeder thread decodes ahead of them.  `audio-idle-handler` passes
+  its events to the TUI main loop.  It is built by `make audio` when
+  libsndfile and libsamplerate are installed, and plays only when
+  libpulse is installed too.
+- New module (pip-tui radio): stations that play a list of sound files
+  in turn as the music, with no gap between songs.  A station resumes
+  where it was left, or plays live, as if it had played all along: its
+  place is the time since its epoch modulo the playlist's length,
+  however many times round that is.
+- The chiptune generator joins the new engine: a tune of notes on 8
+  voices plays as music or voice through chiptune-source, or renders to
+  a sample for effects and loops.  A tune is rendered only up to its
+  commit point, and pauses there until more notes are promised.  New
+  module (pip-tui chiptune) reads chiptune songs from files of actions;
+  a radio station can play them as it does sound files.
+- Online streams play through ffmpeg as a child process: stream-source
+  makes one from a URL, and command-source plays any program that
+  writes raw frames.  A URL can be a song of a resume station, which
+  reconnects to it when it drops.
+- Checked under PipeWire's PulseAudio server as well as PulseAudio.
+  audio-open gives up after 5 seconds if the server never sets up a
+  stream, where it used to wait for ever.
+- The old (pip-tui pulseaudio), with tone, noise and Beep, is removed.
+  pulseaudio-demo is now audio-demo, and it and tui-terminal-demo click
+  through the new engine.
+- (pip-tui tui-action) has an input-hook, run with each key and each
+  mouse button press that the main loop or tui-form-run reads; mouse
+  movements, releases and resizes do not run it.  keyclick-attach!
+  in (pip-tui audio) hangs a click on it, a tick from the chiptune
+  generator or any sample, and keyclick-detach! takes it off again.
+  tui-text-entry-demo clicks as you type.
+- tui-notebook runs notebook-change-hook on each change of page, and
+  tabclick-attach! in (pip-tui audio) hangs a clunk on it, or any
+  sample; tabclick-detach! takes it off.
+- The radio can play static before a station, on changing station
+  and on first turning on: radio-set-static! takes #t for the built-in
+  static-tune, a chiptune of hiss and crackle, or any song of known
+  length, and radio-tune! takes #:static for one tuning.  The station
+  follows the static with no gap, and a live station is joined where
+  it will be when the static ends.
+- New module (pip-tui image), a fresh start on images.  load-png reads
+  any PNG as 8-bit RGB (alpha is composed onto black), image-fit
+  shrinks it, averaging in linear light, and image->rendering draws it
+  in the sextant characters U+1FB00 to U+1FB3B, 2 x 3 pixels a cell:
+  for each cell, the pair of palette colours and the pattern with the
+  least error, by a search of every pair, by default of xterm's 256
+  colours.  A rendering is a u32vector of code points and u8vectors of
+  foreground and background indices.  image-renderings makes three, of
+  the image fitted to 320 x 240, 160 x 120 and 80 x 60 pixels, and
+  squashed as it is shrunk so that it keeps its shape on the screen,
+  where a sextant pixel is 3 wide and 4 tall in a 1:2 cell
+  (#:cell-aspect).  The C
+  part is built by `make` when libpng is installed.
+- New module (pip-tui tui-image), widgets that draw renderings.
+  tui-image draws one, in a frame if it has a border, sized to fit.
+  tui-image-viewer shows an image's renderings in a frame, with [S]
+  [M] [L] buttons on its bottom edge; a drag moves an image bigger
+  than the frame, the mouse wheel changes the size keeping the point
+  under the pointer in place, and the arrows and + and - do the same
+  from the keyboard.  A click that does not move the image sends
+  (image-click X Y VIEWER), X and Y in pixels of the original image,
+  for using a picture as a map: rendering-cell->source maps a cell
+  back.  New demo tui-image-demo.
+- The old image modules, (pip-tui png) and (pip-tui pip-image), their
+  extension piptui-png.so and png-dither-demo are removed, and with
+  them `make media`, `make image` and `make install-media`.
+  (pip-tui image) and (pip-tui tui-image) replace them, built and
+  installed by `make` and `make install`.
+- Colour pairs are kept in a hash table, and when ncurses can make no
+  more, the nearest pair already made is used.
+- New widget: tui-typewriter, in (pip-tui tui-typewriter), which
+  types its text a character at a time, at #:rate characters a second
+  on idle events, with an optional #:cursor after the last.  The text
+  is wrapped at word boundaries before it is typed, so a word never
+  jumps to the next line as it grows, and it scrolls up as it types
+  past the bottom.  tui-typewriter-add-text! adds text to be typed
+  after what is there, tui-typewriter-finish! shows the rest at once,
+  and (typewriter-done . WIDGET) is queued when it is all typed.  It
+  waits while it is hidden.  typewriter-hook runs with the widget and
+  the graphic characters typed, at most once an idle event, and
+  typeclick-attach! in (pip-tui audio) puts a short tick on it.  New
+  demo tui-typewriter-demo.
+- tui-terminal is rebuilt on tui-typewriter, so it types as one does:
+  wrapped at word boundaries first, at #:rate characters a second
+  (74 by default), with no pause on the padding at the ends of lines,
+  scrolling as it types past the bottom, and waiting while it is
+  hidden.  Its ticks come from typewriter-hook, so typeclick-attach!
+  makes them, and when it has typed everything it queues
+  (typewriter-done . TERMINAL).  The symbolic actions
+  sound-terminal-glyph-new and sound-terminal-drawing-end are gone;
+  the demos that played a click on them use typeclick-attach!.  Text
+  taller than the terminal scrolls to show the selected link, where a
+  link below the bottom used to be cut off with "⋮".
+- The last of the sound effects: typewriter-start-hook, in
+  (pip-tui tui-typewriter), runs when a typewriter or terminal starts
+  to type, from the beginning of its text or on text added after all
+  was typed, but not for text shown at once; drivegrind-attach! puts
+  the sound of a disk drive seeking on it.  button-hover-hook and
+  button-press-hook, in (pip-tui tui-button), run as the pointer comes
+  over a button and as it is pressed, by key or click, so for the
+  buttons of dialogs and text areas too; buttonhover-attach! and
+  buttonclick-attach! put a blip and a click on them.
+  tui-typewriter-advance! takes #:silent, to type without running the
+  hooks, and a terminal whose #:draw-start-time is past catches up
+  silently.  wrist-computer-demo's buttons sound, and the terminal and
+  typewriter demos grind as they start.
+- Continuous integration: on each push and pull request, a GitHub
+  Actions workflow builds ci/Dockerfile, Ubuntu 24.04 with every
+  dependency and guile-ncurses and guile-sqlite3 built from spk121's
+  forks, and in it ci/run-ci.sh builds pip-tui, runs make check with
+  a PulseAudio null sink, and runs each demo in tmux with
+  ci/run-demos.sh, checking that it draws and ends cleanly.
+- The demo of a whole app is renamed wrist-computer-demo, and the
+  demos and comments call the computer of the games a wrist computer
+  rather than by its trademark.
+- *xterm-colors* in (pip-tui pip-colors) gives colours 0 to 15 xterm's
+  default values, such as #cd0000 for red and #e5e5e5 for white, as
+  (pip-tui image) does, in place of #800000 and #c0c0c0.
+- wrist-computer-demo makes sound: its tabs clunk, and its RADIO page plays
+  three chiptune stations, with static as it is tuned, at the volume
+  its buttons set.
+
+* Version 0.1.2 (not an official release)
 
 - tui-list-menu-update-entries! replaces a list menu's entries as new
   contents of the same list: the cursor stays on its entry, matched by
@@ -17,11 +148,11 @@ pip-tui NEWS                                              -*- outline -*-
   gpsd-fix returns its latest report of time, position and velocity
   as an association list.  See examples/gpsd-demo.scm.
 
-* Version 0.1.1 (end of Phase 2; not an official release)
+* Version 0.1.1 (not an official release)
 
 - The widgets now need guile-ncurses 3.2 or later.
-- New demos: examples/pip-boy-demo.scm, a Pip-Boy-style app that uses
-  every widget, and examples/tui-text-entry-demo.scm.
+- New demos: examples/wrist-computer-demo.scm, a wrist-computer app
+  that uses every widget, and examples/tui-text-entry-demo.scm.
 - New widget: tui-list-menu, a scrolling list of one-line entries.
   Entries can be disabled, added, removed, enabled and disabled; the
   list scrolls up and down and, for wide entries, sideways.  It works
@@ -70,7 +201,7 @@ pip-tui NEWS                                              -*- outline -*-
   when the extension is missing.  `make media' now means the PNG
   extension, plus audio.
 
-* Version 0.1.0 (end of Phase 1; not an official release)
+* Version 0.1.0 (not an official release)
 
 ** Build and platform
 

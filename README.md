@@ -1,9 +1,8 @@
 # pip-tui
 
 This project is pre-alpha: the API will change and it is not ready for
-use in other programs. Version 0.1.2 marks the end of Phase 3 of
-[PLAN.md](PLAN.md), the support libraries for GPS position and
-database queries; see [NEWS](NEWS) for what changed.
+use in other programs. See [NEWS](NEWS) for what changed, and
+[PLAN.md](PLAN.md) for the plan it follows.
 
 This project is some widgets for a text user interface inspired by the
 fictional computer from the Fallout video games, and a basic
@@ -21,7 +20,10 @@ and for how the framework works.
   characters), for the widgets. Not needed for `make core`.
 * libunistring and fribidi
 * libpulse, optional: without it, programs run without sound
-* libpng, only for `make media`
+* libsndfile and libsamplerate, optional, for the new audio engine
+  `(pip-tui audio)`, which also needs libpulse to make sound
+* libpng, optional, for `(pip-tui image)`, which loads PNGs and
+  draws them with sextant block characters (U+1FB00 to U+1FB3B)
 * guile-sqlite3, optional, for `make sqlite`: a version with the fixes
   in github.com/spk121/guile-sqlite3, not yet released
 * A terminal with 256 colours and a UTF-8 locale (for example
@@ -49,12 +51,10 @@ option out and `configure` finds ncursesw by itself.
 ## Building
 
 ```sh
-make              # core, TUI and audio modules, and sqlite if found
+make              # core, TUI, audio and image modules, and sqlite if found
 make core         # only the modules that don't need guile-ncurses
-make audio        # audio module, with sound if libpulse is installed
+make audio        # audio modules, with sound if libpulse is installed
 make sqlite       # database menus (needs guile-sqlite3)
-make media        # PNG extension, plus audio
-make image        # image renderer (needs tui and media)
 make check        # unit tests
 make check-core   # only the tests that don't need guile-ncurses
 make install      # install the core and TUI modules
@@ -68,32 +68,58 @@ installing it:
 LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 ```
 
+### Continuous integration
+
+On each push to master and each pull request, GitHub Actions
+(`.github/workflows/ci.yml`) builds the image of `ci/Dockerfile`:
+Ubuntu 24.04 with every library above, guile-ncurses and guile-sqlite3
+built from the heads of github.com/spk121/guile-ncurses and
+github.com/spk121/guile-sqlite3, a PulseAudio server, ffmpeg and tmux.
+In it, `ci/run-ci.sh` builds pip-tui, runs `make check`, and runs the
+demos with `ci/run-demos.sh`, which starts each in tmux, waits for
+something it draws, sends the keys that end it and checks that it ends
+cleanly. To run the same locally:
+
+```sh
+docker build -t pip-tui-ci ci
+docker run --rm -v "$PWD":/src -w /src pip-tui-ci ci/run-ci.sh
+```
+
+While those two repositories are private, the repository secret
+`DEPS_TOKEN` must hold a token that can read them (a fine-grained
+token with read access to their contents). Locally, pass one with
+`--secret id=deps_token,env=DEPS_TOKEN` to `docker build`.
+
+`ci/run-demos.sh NAME...` runs only the demos named, outside Docker
+too, after `make`.
+
 ## Demos
 
 | Example | Shows |
 | ------- | ----- |
-| `pip-boy-demo.scm` | A Pip-Boy-style app: notebook pages of menus, labels, progress bars, buttons, dialogs, a text entry and a text area, a status line, a menubar, and a form for the dweller's name |
+| `wrist-computer-demo.scm` | A wrist-computer app: notebook pages of menus, labels, progress bars, buttons, dialogs, a text entry and a text area, a status line, a menubar, and a form for the resident's name; with a sound server, tabs clunk, buttons blip and click, and the radio plays chiptune stations with static between them |
 | `tui-focus-demo.scm` | Two terminals and a menubar: Tab / Shift-Tab focus, resizing |
 | `tui-label-demo.scm` | Labels and a progress bar |
 | `tui-progress-bar-demo.scm` | Animated progress bars |
 | `tui-list-menu-demo.scm` | Two list menus, one alphabetical, with disabled entries, scrolling, focus and mouse; add, remove, disable and enable entries |
 | `tui-info-menu-demo.scm` | A description menu and an info menu, with word-wrapped entries of different heights |
-| `tui-notebook-demo.scm` | A Pip-Boy-style notebook: pages of widgets chosen with tabs at the bottom or top, boxed or not; hover, per-page focus |
+| `tui-notebook-demo.scm` | A wrist-computer notebook: pages of widgets chosen with tabs at the bottom or top, boxed or not; hover, per-page focus |
 | `gpsd-demo.scm` | Prints gpsd's latest fix, without a TUI; give a host and port to ask a gpsd elsewhere |
 | `sqlite-menu-demo.scm` | A description menu that shows a database table and follows changes to it, including another program's (needs guile-sqlite3) |
-| `tui-text-entry-demo.scm` | A one-line entry, a text area with Send and Cancel, and a form opened with a button |
+| `tui-text-entry-demo.scm` | A one-line entry, a text area with Send and Cancel, and a form opened with a button; keys and mouse presses click when there is a sound server |
 | `tui-dialog-demo.scm` | Buttons that open dialogs with two, one and no buttons; focus, hover, modal dialogs |
 | `tui-menubar-demo.scm` | Menubar hotkeys (`x`, `y`, `z`, `f`, `b`) |
-| `tui-terminal-demo.scm` | Text revealed one character at a time, then links to choose with ↑ / ↓ / Enter |
+| `tui-typewriter-demo.scm` | Text typed a character at a time, wrapped at word boundaries before it is typed and scrolling at the bottom, with a disk drive grinding as it starts and a tick for each character when there is a sound server; a key shows the rest at once |
+| `tui-terminal-demo.scm` | Text typed one character at a time, with a disk drive grinding as it starts and a tick for each character when there is a sound server, then links to choose with ↑ / ↓ / Enter; Enter or a click shows the rest at once |
 | `tui-label-resize.scm` | Labels being resized |
 | `highlight-test.scm` | Highlighting part of a label |
 | `color-table.scm`, `color-names-table.scm` | The 256-colour palette and its names |
-| `png-dither-demo.scm` | A PNG drawn with block characters (needs `make media image`) |
-| `pulseaudio-demo.scm` | Typing clicks (silent without libpulse or a sound server) |
+| `tui-image-demo.scm` | A picture in a tui-image and in an image viewer: drag, wheel, size buttons, and clicks that name a pixel and a grid square (needs libpng) |
+| `audio-demo.scm` | Typing clicks from the chiptune generator (silent without the audio engine or a sound server) |
 
 The progress bar, label-resize and gpsd demos end by themselves. The menubar,
-terminal and PulseAudio demos end when you choose something, the text
-entry demo with its Quit button, and the Pip-Boy, focus, list menu,
+terminal and audio demos end when you choose something, the text
+entry demo with its Quit button, and the wrist-computer, focus, list menu,
 info menu, notebook, dialog and database demos on `q`. The others end on a
 keypress (the colour table on the second).
 
@@ -119,7 +145,7 @@ action map run by `main-loop`:
   (tui-label-new 1 2 5 34
                  #:border-type 'border-light
                  #:horizontal-padding 1
-                 #:text "Welcome back, Vault Dweller."))
+                 #:text "Welcome back, resident."))
 
 (define menubar
   (tui-menubar-new 7 2 3 34
@@ -212,14 +238,17 @@ estimates, as far as the receiver knows them.
       and one-line values.
 - [x] Info Menu: (alist) a scrolling two-column list of keys and long
       values, word-wrapped, so that entries may take several lines.
-- [ ] Image: (u32 array) an Unicode-art rendering of an RGB32 array
+- [x] Image: a rendering of a PNG in sextant characters, alone or in
+      a viewer with three sizes, panning, and clicks mapped back to the
+      image's pixels
 - [x] Form: (list) a form with fillable fields, on the ncurses form
       library, returning their values as an alist
 - [x] Text Entry: (string) a one-line entry that submits on Enter
 - [x] Text Area: (string) multi-line text editing with OK / Cancel
 
 ### Support Libraries
-- [ ] Streaming audio playback
+- [x] Streaming audio playback
+- [x] Key clicks on user input
 - [x] GPS position
 - [x] Database query
 

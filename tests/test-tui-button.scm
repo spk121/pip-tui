@@ -98,4 +98,36 @@
     (test-equal "line breaks, tabs and other controls cannot move the cursor"
       '(" [ One Two X␇ ]" "") (region 0 0 2 16))))
 
+(with-test-screen (10 30)
+  (let* ([b (tui-button-new 1 2 1 12 "OK")]
+         [seen '()]
+         [note-hover! (lambda (w) (set! seen (cons (list 'hover w) seen)))]
+         [note-press! (lambda (w) (set! seen (cons (list 'press w) seen)))])
+    (add-hook! button-hover-hook note-hover!)
+    (add-hook! button-press-hook note-press!)
+    (move-mouse b 1 6)
+    (test-equal "the pointer coming over the button runs button-hover-hook"
+      (list (list 'hover b)) seen)
+    (set! seen '())
+    (move-mouse b 1 7)
+    (test-equal "but not as it moves about on it" '() seen)
+    (move-mouse b 5 20)
+    (move-mouse b 1 6)
+    (test-equal "and again when it comes back" (list (list 'hover b)) seen)
+    (set! seen '())
+    (press b #\newline)
+    (test-equal "a key press runs button-press-hook" (list (list 'press b)) seen)
+    (set! seen '())
+    (click b 1 6)
+    (test-equal "so does a click" (list (list 'press b)) seen)
+    (set! seen '())
+    (widget-hide! b)
+    (move-mouse b 5 20)
+    (move-mouse b 1 6)
+    (click b 1 6)
+    (test-equal "a hidden button runs neither" '() seen)
+    (remove-hook! button-hover-hook note-hover!)
+    (remove-hook! button-press-hook note-press!)
+    (take-symbolic-actions!)))
+
 (test-end "tui-button")

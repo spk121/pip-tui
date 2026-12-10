@@ -26,32 +26,32 @@
 
 (with-test-screen (12 30)
   (let ([m (tui-list-menu-new 0 0 5 12
-                              '("Stimpak" ("Rad-X" #:disabled #t) ("Jet" #:data jet))
+                              '("Syrette" ("Iodex" #:disabled #t) ("Joy" #:data joy))
                               #:border-type 'border-light)])
     (test-equal "drawn with a border"
       '("┌──────────┐"
-        "│Stimpak   │"
-        "│Rad-X     │"
-        "│Jet       │"
+        "│Syrette   │"
+        "│Iodex     │"
+        "│Joy       │"
         "└──────────┘")
       (screen-region 0 0 5 12))
-    (test-equal "labels" '("Stimpak" "Rad-X" "Jet") (tui-list-menu-labels m))
+    (test-equal "labels" '("Syrette" "Iodex" "Joy") (tui-list-menu-labels m))
     (test-equal "length" 3 (tui-list-menu-length m))
     (test-equal "cursor starts on the first entry" 0 (tui-list-menu-current m))
     (test-equal "current entry is reversed" (list bg fg) (screen-colors 1 1))
     (test-equal "disabled entry" (list dis bg) (screen-colors 2 1))
     (test-equal "enabled entry" (list fg bg) (screen-colors 3 1))
-    (test-equal "data" 'jet (tui-list-menu-data m "Jet"))
+    (test-equal "data" 'joy (tui-list-menu-data m "Joy"))
     (test-equal "no data" #f (tui-list-menu-data m 0))
-    (test-equal "enabled?" #t (tui-list-menu-enabled? m "Jet"))
-    (test-equal "disabled?" #f (tui-list-menu-enabled? m "Rad-X"))
-    (test-equal "index by label" 2 (tui-list-menu-index m "Jet"))
-    (test-equal "index, missing label" #f (tui-list-menu-index m "Psycho"))
+    (test-equal "enabled?" #t (tui-list-menu-enabled? m "Joy"))
+    (test-equal "disabled?" #f (tui-list-menu-enabled? m "Iodex"))
+    (test-equal "index by label" 2 (tui-list-menu-index m "Joy"))
+    (test-equal "index, missing label" #f (tui-list-menu-index m "Frenzy"))
     (test-equal "index, out of range" #f (tui-list-menu-index m 3))
     (test-error "bad entry keyword" #t
-      (tui-list-menu-append! m '("Psycho" #:colour 1)))
+      (tui-list-menu-append! m '("Frenzy" #:colour 1)))
     (test-error "removing a missing entry" #t
-      (tui-list-menu-remove! m "Psycho"))))
+      (tui-list-menu-remove! m "Frenzy"))))
 
 (with-test-screen (12 30)
   (let ([m (tui-list-menu-new 0 0 3 10 '())])

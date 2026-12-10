@@ -15,6 +15,11 @@
 ;;; When pressed, the button sends the symbolic action
 ;;;   (button-press LABEL BUTTON)
 ;;;
+;;; It also runs button-press-hook with the button when it is pressed,
+;;; and button-hover-hook with the button when the pointer comes over
+;;; it.  (pip-tui audio)'s buttonclick-attach! and buttonhover-attach!
+;;; put sounds on them.
+;;;
 ;;; To share the keyboard with other widgets, register the button with
 ;;; action-map-add-focusable!: it then gets keys only while it has the
 ;;; focus, and a click on it asks for the focus.
@@ -41,6 +46,8 @@
             tui-button-set-label!
             tui-button-hover?
             tui-button-press!
+            button-press-hook
+            button-hover-hook
 
             button-text
             button-text-width
@@ -134,9 +141,12 @@ on FG-COLOR."
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Events
 
+(define button-press-hook (make-hook 1))
+(define button-hover-hook (make-hook 1))
+
 (define (tui-button-press! B)
   "Press the button B, as a click or Enter does."
-  ;; In the future, pressing a button should make a click noise.
+  (run-hook button-press-hook B)
   (enqueue-symbolic-action 'button-press (list (slot-ref B 'label) B)))
 
 (define (mouse-press? buttons)
@@ -147,6 +157,8 @@ the first button."
 (define (set-hover! B hover)
   (unless (eq? hover (slot-ref B 'hover))
     (slot-set! B 'hover hover)
+    (when hover
+      (run-hook button-hover-hook B))
     (widget-render! B)))
 
 (define (handle-mouse B m)

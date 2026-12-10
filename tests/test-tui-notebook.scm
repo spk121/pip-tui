@@ -41,6 +41,9 @@ time."
       (region 1 0 3 66))
     (test-equal "the first page is current" 0 (tui-notebook-current nb))
     (take-symbolic-actions!)
+    (define seen '())
+    (define (note! i label book) (set! seen (cons (list i label (eq? book nb)) seen)))
+    (add-hook! notebook-change-hook note!)
     (tui-notebook-set-current! nb 2)
     (test-equal "the box moves with the current page"
       '("                               ┌────────┐"
@@ -48,8 +51,11 @@ time."
         "                               └────────┘")
       (region 1 0 3 66))
     (test-equal "and the change is sent" '((2 "Quests")) (changes))
+    (test-equal "notebook-change-hook runs at once" '((2 "Quests" #t)) seen)
     (tui-notebook-set-current! nb 2)
     (test-equal "but not when the page stays the same" '() (changes))
+    (test-equal "nor does the hook" 1 (length seen))
+    (remove-hook! notebook-change-hook note!)
     (test-error "there is no page past the last" #t
       (tui-notebook-set-current! nb 5))))
 

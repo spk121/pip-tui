@@ -51,26 +51,33 @@ og skrider fra Texten til Talen.")
 3 יהודה היה אביהם של פרץ וזרח (אמם הייתה תמר); פרץ היה אביו של חצרון; חצרון היה אביו של רם;
 ")
 
-(define ceefax-text-1
+;; The opening of a public-domain paper on Rowland's standard
+;; wave-lengths, with the words broken across lines joined again, and
+;; three links added for the terminal demo.
+(define wavelength-text
   (string-append
-   "BBC journalist's Savile warning\n"
-   "The Newsnight producer behind the "
-   "dropped Jimmy Savile investigation "
-   "warned his editor that the BBC was at "
-   "risk of being accused of a cover-up.\n"
+   "1. ROWLAND’s system of wave-lengths has become the basis of "
+   "all spectroscopic measurements made in recent years, and with "
+   "the progressive increase in the precision of these measures the "
+   "necessity has now arisen of testing the reliability of that "
+   "important basis, and, in case it should not appear as adequate, of "
+   "correcting it by new series of observations in order thus to create a "
+   "foundation sufficient for all demands.\n"
    "\n"
-   "Meirion Jones told the Panorama "
-   "programme looking into the Savile "
-   "scandal that he emailed Newsnight "
-   "editor Peter Rippon on 7 December 2011.\n"
+   "Aside from the earlier and provisional publications of Rowland, "
+   "his system of wave-lengths as at present accepted appears "
+   "in three different forms:\n"
    "\n"
-   "\"I was sure the story would come out "
-   "one way or another and... the BBC would "
-   "be accused of a cover-up,\" he said.\n"
+   "a) The standard wave-lengths in the solar spectrum, and\n"
    "\n"
-   "The BBC says it would not comment while "
-   "an investigation took place.\n"
+   "b) The standard wave-lengths in the arc spectra of different "
+   "metals which was first published in Astronomy and Astro-Physics "
+   "(12, 321, 1893) under the title “A New Table of Standard "
+   "Wave-Lengths.” For brevity I shall denote the wave-lengths of these "
+   "two series by S.St. and M.St. Rowland gave in 1896 in the "
+   "Memoirs of the American Academy of Arts and Sciences (12, No. 2, "
+   "101) a more extended account of the origin of these standards.\n"
    "\n"
-   "[Home news digest 141]\n"
-   "[World digest 142]\n"
-   "[How Ceefax switches to Digital TV 697]\n"))
+   "[The solar standards]\n"
+   "[The metal standards]\n"
+   "[Rowland's account of 1896]\n"))

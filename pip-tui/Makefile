@@ -74,24 +74,34 @@ CORE_C = colors.c bidi.c
 CORE_CFLAGS := $(shell $(PKG_CONFIG) fribidi --cflags)
 CORE_LIBS := $(shell $(PKG_CONFIG) fribidi --libs) -lm
 
-# PNG extension: built only by `make media`.
-PNG_LIB = piptui-png.so
-PNG_C = pip_png.c
+# libpng, for the image extension.
 PNG_CFLAGS = $(shell $(PKG_CONFIG) libpng --cflags)
 PNG_LIBS = $(shell $(PKG_CONFIG) libpng --libs)
 
-# PulseAudio extension: built by `make` and `make audio` when libpulse
-# is installed.  Without it, (pip-tui pulseaudio) still loads and its
-# procedures do nothing.
+# The image extension of (pip-tui image): built by `make` when libpng
+# is installed.  Without it, (pip-tui image) loads but cannot load or
+# render an image.
+IMAGE_FOUND := $(shell $(PKG_CONFIG) --exists libpng && echo yes)
+IMAGE_LIB = piptui-image.so
+IMAGE_C = image.c
+
+# libpulse: with it, the audio engine plays through the sound server.
 PULSE_FOUND := $(shell $(PKG_CONFIG) --exists libpulse && echo yes)
 
 # guile-sqlite3 is a Scheme module, so it is found by loading it.
 # A guile-sqlite3 new enough to have sqlite-autocommit?.
 SQLITE_FOUND := $(shell $(GUILE) -c '(use-modules (sqlite3)) (exit (defined? (quote sqlite-autocommit?)))' >/dev/null 2>&1 && echo yes)
-PULSE_LIB = piptui-pulseaudio.so
-PULSE_C = pulseaudio.c
-PULSE_CFLAGS = $(shell $(PKG_CONFIG) libpulse --cflags)
-PULSE_LIBS = $(shell $(PKG_CONFIG) libpulse --libs) -lm
+# The audio engine of (pip-tui audio): built by `make` and `make audio`
+# when libsndfile and libsamplerate are installed.  Without them,
+# (pip-tui audio) still loads and its procedures do nothing.
+ENGINE_FOUND := $(shell $(PKG_CONFIG) --exists sndfile samplerate && echo yes)
+ENGINE_LIB = piptui-audio.so
+# With libpulse as well, it plays through the sound server.
+ENGINE_C = audio-engine.c audio-chiptune.c audio-guile.c audio-pulse.c
+ENGINE_PKGS = sndfile samplerate $(if $(filter yes,$(PULSE_FOUND)),libpulse)
+ENGINE_CFLAGS = $(shell $(PKG_CONFIG) $(ENGINE_PKGS) --cflags) \
+ $(if $(filter yes,$(PULSE_FOUND)),-DHAVE_PULSE)
+ENGINE_LIBS = $(shell $(PKG_CONFIG) $(ENGINE_PKGS) --libs) -lpthread -lm
 
 ################################################################
 # SCHEME MODULES
@@ -120,6 +130,7 @@ TUI_SCM = \
  tui-action.scm \
  tui-widget.scm \
  tui-label.scm \
+ tui-typewriter.scm \
  tui-progress-bar.scm \
  tui-terminal.scm \
  tui-menubar.scm \
@@ -133,38 +144,50 @@ TUI_SCM = \
  pip-tui.scm
 
 # Audio, which works with or without the PulseAudio extension.
-AUDIO_SCM = pulseaudio.scm
+AUDIO_SCM = audio.scm chiptune.scm radio.scm
+
+# Images drawn with sextant characters, which work with or without the
+# image extension, and the widgets that draw them.
+PICTURE_SCM = image.scm tui-image.scm
 
 # Database queries in menus, built only if guile-sqlite3 is installed.
 SQLITE_SCM = sqlite-menu.scm
 
-# Multimedia modules.
-MEDIA_SCM = png.scm
-
-# The image renderer needs both the media and the TUI tiers.
-IMAGE_SCM = pip-image.scm
-
 CORE_GO = $(CORE_SCM:.scm=.go)
 TUI_GO = $(TUI_SCM:.scm=.go)
 AUDIO_GO = $(AUDIO_SCM:.scm=.go)
+PICTURE_GO = $(PICTURE_SCM:.scm=.go)
 SQLITE_GO = $(SQLITE_SCM:.scm=.go)
-MEDIA_GO = $(MEDIA_SCM:.scm=.go)
-IMAGE_GO = $(IMAGE_SCM:.scm=.go)
 
 ################################################################
 # TARGETS
 
-all: core tui audio sqlite
+all: core tui audio pictures sqlite
 
 core: $(CORE_LIB) $(CORE_GO)
 
 tui: core $(TUI_GO)
 
-ifeq ($(PULSE_FOUND),yes)
-audio: core $(PULSE_LIB) $(AUDIO_GO)
-else
-audio: core $(AUDIO_GO)
-	@echo "libpulse not found: building (pip-tui pulseaudio) without sound"
+AUDIO_LIBS =
+ifeq ($(ENGINE_FOUND),yes)
+AUDIO_LIBS += $(ENGINE_LIB)
+endif
+
+audio: core $(AUDIO_LIBS) $(AUDIO_GO)
+ifneq ($(ENGINE_FOUND),yes)
+	@echo "libsndfile or libsamplerate not found: building (pip-tui audio) without sound"
+else ifneq ($(PULSE_FOUND),yes)
+	@echo "libpulse not found: building (pip-tui audio) without the sound server"
+endif
+
+PICTURE_LIBS =
+ifeq ($(IMAGE_FOUND),yes)
+PICTURE_LIBS += $(IMAGE_LIB)
+endif
+
+pictures: tui $(PICTURE_LIBS) $(PICTURE_GO)
+ifneq ($(IMAGE_FOUND),yes)
+	@echo "libpng not found: building (pip-tui image) without the image extension"
 endif
 
 ifeq ($(SQLITE_FOUND),yes)
@@ -174,18 +197,17 @@ sqlite:
 	@echo "guile-sqlite3 with sqlite-autocommit? not found: not building (pip-tui sqlite-menu)"
 endif
 
-media: core audio $(PNG_LIB) $(MEDIA_GO)
-
-image: tui media $(IMAGE_GO)
-
 $(CORE_LIB): $(CORE_C:.c=.o)
 	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(CORE_LIBS) -o $@
 
-$(PNG_LIB): $(PNG_C:.c=.o)
-	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(PNG_LIBS) -o $@
+$(IMAGE_LIB): $(IMAGE_C:.c=.o)
+	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(PNG_LIBS) -lm -o $@
 
-$(PULSE_LIB): $(PULSE_C:.c=.o)
-	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(PULSE_LIBS) -o $@
+image.o: image.c visibility.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PNG_CFLAGS) -c $< -o $@
+
+$(ENGINE_LIB): $(ENGINE_C:.c=.o)
+	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(ENGINE_LIBS) -o $@
 
 bidi.o: bidi.c bidi.h visibility.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(CORE_CFLAGS) -c $< -o $@
@@ -193,11 +215,17 @@ bidi.o: bidi.c bidi.h visibility.h
 colors.o: colors.c colors.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-pip_png.o: pip_png.c pip_png.h visibility.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(PNG_CFLAGS) -c $< -o $@
+audio-engine.o: audio-engine.c audio-engine.h audio-chiptune.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ENGINE_CFLAGS) -c $< -o $@
 
-pulseaudio.o: pulseaudio.c pulseaudio.h visibility.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(PULSE_CFLAGS) -c $< -o $@
+audio-chiptune.o: audio-chiptune.c audio-chiptune.h audio-engine.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ENGINE_CFLAGS) -c $< -o $@
+
+audio-guile.o: audio-guile.c audio-engine.h audio-chiptune.h audio-pulse.h visibility.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+audio-pulse.o: audio-pulse.c audio-pulse.h audio-engine.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ENGINE_CFLAGS) -c $< -o $@
 
 %.go: %.scm
 	$(SCM_ENV) $(GUILD) compile $(SCMFLAGS) -o $@ $<
@@ -218,8 +246,9 @@ render-lib.go: border.go coords.go pip-color-names.go pip-colors.go string-lib.g
 tui-action.go: typecheck.go pip-color-names.go time.go action-map.go event.go
 tui-widget.go: coords.go action.go event.go render-lib.go pip-color-names.go
 tui-label.go: render-lib.go tui-widget.go
+tui-typewriter.go: coords.go event.go pip-colors.go string-lib.go tui-action.go tui-widget.go
 tui-progress-bar.go: string-lib.go pip-color-names.go coords.go render-lib.go tui-widget.go
-tui-terminal.go: typecheck.go time.go data-lib.go string-lib.go hotspot.go coords.go event.go action.go pip-color-names.go render-lib.go tui-action.go tui-widget.go
+tui-terminal.go: data-lib.go time.go hotspot.go coords.go event.go pip-color-names.go render-lib.go tui-widget.go tui-typewriter.go
 tui-menubar.go: data-lib.go event.go tui-action.go tui-widget.go tui-label.go
 tui-list-menu.go: data-lib.go string-lib.go coords.go event.go pip-colors.go pip-color-names.go tui-action.go tui-widget.go
 tui-button.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go
@@ -228,11 +257,13 @@ tui-notebook.go: string-lib.go coords.go event.go action-map.go pip-colors.go pi
 tui-entry.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go
 tui-text-area.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go tui-button.go tui-entry.go
 tui-form.go: string-lib.go pip-colors.go pip-color-names.go
-pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go tui-list-menu.go tui-button.go tui-dialog.go tui-notebook.go tui-entry.go tui-text-area.go tui-form.go
+pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-typewriter.go tui-progress-bar.go tui-terminal.go tui-menubar.go tui-list-menu.go tui-button.go tui-dialog.go tui-notebook.go tui-entry.go tui-text-area.go tui-form.go
 sqlite-menu.go: time.go event.go action.go tui-list-menu.go
-png.go:
-pulseaudio.go: action.go event.go
-pip-image.go: pip-colors.go
+audio.go: action.go event.go
+chiptune.go: audio.go
+radio.go: audio.go chiptune.go
+image.go:
+tui-image.go: coords.go event.go pip-colors.go pip-color-names.go image.go tui-action.go tui-widget.go
 
 check: all
 	$(SCM_ENV) $(GUILE) ../tests/run-tests.scm
@@ -241,35 +272,34 @@ check-core: core
 	$(SCM_ENV) $(GUILE) ../tests/run-tests.scm --core
 
 install: installdirs all
-	$(INSTALL_DATA) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(DESTDIR)$(pkgguilesitedir)
-	$(INSTALL_DATA) $(CORE_GO) $(TUI_GO) $(AUDIO_GO) $(DESTDIR)$(pkgguileobjectdir)
+	$(INSTALL_DATA) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(PICTURE_SCM) $(DESTDIR)$(pkgguilesitedir)
+	$(INSTALL_DATA) $(CORE_GO) $(TUI_GO) $(AUDIO_GO) $(PICTURE_GO) $(DESTDIR)$(pkgguileobjectdir)
 	$(INSTALL_DATA) $(CORE_LIB) $(DESTDIR)$(guileextensiondir)
-ifeq ($(PULSE_FOUND),yes)
-	$(INSTALL_DATA) $(PULSE_LIB) $(DESTDIR)$(guileextensiondir)
+ifeq ($(ENGINE_FOUND),yes)
+	$(INSTALL_DATA) $(ENGINE_LIB) $(DESTDIR)$(guileextensiondir)
+endif
+ifeq ($(IMAGE_FOUND),yes)
+	$(INSTALL_DATA) $(IMAGE_LIB) $(DESTDIR)$(guileextensiondir)
 endif
 ifeq ($(SQLITE_FOUND),yes)
 	$(INSTALL_DATA) $(SQLITE_SCM) $(DESTDIR)$(pkgguilesitedir)
 	$(INSTALL_DATA) $(SQLITE_GO) $(DESTDIR)$(pkgguileobjectdir)
 endif
 
-install-media: installdirs media image
-	$(INSTALL_DATA) $(MEDIA_SCM) $(IMAGE_SCM) $(DESTDIR)$(pkgguilesitedir)
-	$(INSTALL_DATA) $(MEDIA_GO) $(IMAGE_GO) $(DESTDIR)$(pkgguileobjectdir)
-	$(INSTALL_DATA) $(PNG_LIB) $(DESTDIR)$(guileextensiondir)
-
 uninstall:
 	-rm -f $(DESTDIR)$(pkgguilesitedir)/*.scm
 	-rm -f $(DESTDIR)$(pkgguileobjectdir)/*.go
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui.so
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-png.so
-	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-pulseaudio.so
+	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-audio.so
+	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-image.so
 	-rmdir $(DESTDIR)$(pkgguilesitedir)
 	-rmdir $(DESTDIR)$(pkgguileobjectdir)
 
 clean:
 	-rm -f *.so *.o *.go
 
-TAGS: $(CORE_C) $(PNG_C) $(PULSE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(SQLITE_SCM) $(MEDIA_SCM) $(IMAGE_SCM)
+TAGS: $(CORE_C) $(IMAGE_C) $(ENGINE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(PICTURE_SCM) $(SQLITE_SCM)
 	etags -o $@ $^
 
 installdirs:
@@ -277,4 +307,4 @@ installdirs:
 	  test -z "$$dir" || $(MKDIR) -p "$$dir"; \
 	done
 
-.PHONY: all core tui audio sqlite media image check check-core install install-media uninstall clean installdirs
+.PHONY: all core tui audio pictures sqlite check check-core install uninstall clean installdirs

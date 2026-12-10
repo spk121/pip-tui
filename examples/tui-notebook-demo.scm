@@ -1,4 +1,4 @@
-;; A Pip-Boy-style notebook: five pages chosen with the tabs along the
+;; A wrist-computer notebook: five pages chosen with the tabs along the
 ;; bottom of the screen.  Click a label, or press 1 to 5, to change the
 ;; page; labels light up as the mouse moves over them.  Left and Right
 ;; change the page too, except while a list menu has the focus, since
@@ -61,13 +61,13 @@
 ;; Local Map
 (define map-label
   (tui-label-new 0 0 1 1
-                 #:text "        .-.\n   .---'   '--.     *  VAULT 111\n  /  SANCTUARY  \\\n  '---.  .-----'\n       \\/  .\n           .  *  CONCORD\n"
+                 #:text "        .-.\n   .---'   '--.     *  SHELTER 9\n  /  OLD MILL   \\\n  '---.  .-----'\n       \\/  .\n           .  *  FAIRVIEW\n"
                  #:layout (in-page (lambda (y x h w) (list (+ y 1) (+ x 2) (- h 2) (- w 4))))))
 
 ;; World Map
 (define world-label
   (tui-label-new 0 0 1 1
-                 #:text "THE COMMONWEALTH\n\nLocations discovered: 27\nLocations cleared: 9"
+                 #:text "THE EASTERN ZONE\n\nLocations discovered: 27\nLocations cleared: 9"
                  #:horizontal-alignment 'center
                  #:vertical-alignment 'center
                  #:layout (in-page (lambda (y x h w) (list y x h w)))))
@@ -75,9 +75,9 @@
 ;; Quests
 (define quests
   (tui-alphabetical-list-menu-new 0 0 1 1
-                                  '("Out of Time" "Jewel of the Commonwealth"
-                                    "Unlikely Valentine" "Getting a Clue"
-                                    ("Reunions" #:disabled #t) "Dangerous Minds")
+                                  '("Into the Fog" "Jewel of the Coast"
+                                    "An Unlikely Ally" "Following the Trail"
+                                    ("Old Friends" #:disabled #t) "Mind Games")
                                   #:layout (in-page (lambda (y x h w)
                                                       (list (+ y 1) (+ x 1) (- h 2) (quotient w 2))))
                                   #:border-type 'border-light
@@ -94,15 +94,15 @@
 ;; Notes
 (define notes
   (apply tui-terminal-new 0 0 1 1
-         "Day 1.  The vault door opened at last.\n\n[Read the next entry]\n[Delete the holotape]"
+         "Day 1.  The shelter door opened at last.\n\n[Read the next entry]\n[Delete the data tape]"
          #:layout (in-page (lambda (y x h w) (list (+ y 1) (+ x 1) (- h 2) (- w 2))))
          (border-props)))
 
 ;; Radio
 (define stations
   (apply tui-list-menu-new 0 0 1 1
-         '("Diamond City Radio" "Classical Radio" "Radio Freedom"
-           ("Distress Signal" #:disabled #t))
+         '("Harbor City Radio" "Evening Classics" "Free Settlers Radio"
+           ("Emergency Beacon" #:disabled #t))
          #:layout (in-page (lambda (y x h w) (list (+ y 1) (+ x 1) 8 (quotient w 2))))
          (border-props)))
 (define volume

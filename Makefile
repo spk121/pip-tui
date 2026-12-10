@@ -79,8 +79,8 @@ core:
 tui:
 	$(MAKE) -C pip-tui tui
 
-# (pip-tui pulseaudio), with sound if libpulse is installed.  Part of
-# `make`.
+# (pip-tui audio), (pip-tui chiptune) and (pip-tui radio), with sound if
+# libsndfile, libsamplerate and libpulse are installed.  Part of `make`.
 audio:
 	$(MAKE) -C pip-tui audio
 
@@ -88,24 +88,13 @@ audio:
 sqlite:
 	$(MAKE) -C pip-tui sqlite
 
-# PNG extension, plus audio.
-media:
-	$(MAKE) -C pip-tui media
-
-# Image renderer (needs both tui and media).
-image:
-	$(MAKE) -C pip-tui image
-
-install-media:
-	$(MAKE) -C pip-tui install-media
-
 install: all
 	$(MAKE) -C pip-tui install
 
 TAGS:
 	$(MAKE) -C pip-tui TAGS
 
-.PHONY: all core tui audio sqlite media image install install-media uninstall clean check check-core dist TAGS
+.PHONY: all core tui audio sqlite install uninstall clean check check-core dist TAGS
 
 # install-html:
 # install-dvi:
@@ -140,9 +129,10 @@ dist:
 	echo $(PACKAGE)-$(PACKAGE_VERSION) > .fname
 	-rm -rf `cat .fname`
 	mkdir `cat .fname`
-	mkdir `cat .fname`/pip-tui `cat .fname`/tests `cat .fname`/examples `cat .fname`/images `cat .fname`/scripts
+	mkdir `cat .fname`/pip-tui `cat .fname`/tests `cat .fname`/tests/images `cat .fname`/examples `cat .fname`/images `cat .fname`/scripts
 	cp --verbose pip-tui/*.scm pip-tui/*.[ch] pip-tui/Makefile `cat .fname`/pip-tui
 	cp --verbose tests/*.scm `cat .fname`/tests
+	cp --verbose tests/images/* `cat .fname`/tests/images
 	cp --verbose examples/*.scm `cat .fname`/examples
 	cp --verbose images/* `cat .fname`/images
 	cp --verbose scripts/*.scm `cat .fname`/scripts

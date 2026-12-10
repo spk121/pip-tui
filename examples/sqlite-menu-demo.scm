@@ -10,7 +10,7 @@
 ;;
 ;; Then changes made to it by another program, such as
 ;;
-;;   sqlite3 /tmp/inv.db "insert into items values ('Jet', 0.1)"
+;;   sqlite3 /tmp/inv.db "insert into items values ('Joy', 0.1)"
 ;;
 ;; show up in the menu within a second.  Needs guile-sqlite3.
 
@@ -32,8 +32,8 @@
                    ":memory:")))
 (sqlite-exec db "create table if not exists items (name text primary key, weight)")
 (when (null? (sqlite-query-rows db "select name from items"))
-  (sqlite-exec db "insert into items values ('Stimpak', 0.5), ('RadAway', 0.5),
-                                            ('Fusion core', 4), ('Bobby pin', 0)"))
+  (sqlite-exec db "insert into items values ('Syrette', 0.5), ('RadFlush', 0.5),
+                                            ('Energy cell', 4), ('Bobby pin', 0)"))
 
 (setlocale LC_ALL "")
 (define mainwin (initscr))
@@ -68,8 +68,8 @@
 (action-map-add-focusable! amap inventory)
 
 (define new-items
-  '("Jet" "Mentats" "Buffout" "Med-X" "Rad-X" "Psycho" "Nuka-Cola"
-    "Purified Water" "Cram" "Sugar Bombs"))
+  '("Joy" "Mindrex" "Bulk-Up" "Dolax" "Iodex" "Frenzy" "Fizz-Cola"
+    "Purified Water" "Canned Meat" "Frosted Crunchies"))
 
 (define (add-item!)
   ;; Add the first of new-items not already in the table.

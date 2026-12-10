@@ -6,6 +6,9 @@
 ;;
 ;; Tab and Shift-Tab move the keyboard focus; Tab in the text area goes
 ;; to its buttons first.  The Quit button ends the demo.
+;;
+;; Each key, and each mouse click, makes a key click, if there is a
+;; sound server.
 
 (use-modules (srfi srfi-1)
              (ncurses curses)
@@ -19,7 +22,8 @@
              (pip-tui tui-button)
              (pip-tui tui-entry)
              (pip-tui tui-text-area)
-             (pip-tui tui-form))
+             (pip-tui tui-form)
+             (pip-tui audio))
 
 (setlocale LC_ALL "")
 (define mainwin (initscr))
@@ -31,6 +35,9 @@
 (mousemask (logior ALL_MOUSE_EVENTS REPORT_MOUSE_POSITION))
 (display "\x1b[?1003h")
 (force-output)
+
+(audio-open)
+(keyclick-attach!)
 
 (define framed
   (list #:border-type 'border-light
@@ -114,6 +121,8 @@
  #f)
 
 (main-loop amap)
+(keyclick-detach!)
+(audio-close)
 (display "\x1b[?1003l")
 (force-output)
 (endwin)
