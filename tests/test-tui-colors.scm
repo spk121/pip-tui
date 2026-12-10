@@ -72,4 +72,20 @@
 (test-equal "palette-match takes colour indices" 'out-of-range
   (colors-error-key (lambda () (palette-match '(1 300) 0 0 0))))
 
+(define xyz-to-lab (@@ (pip-tui pip-colors) xyz-to-lab))
+(define (lab-near? a b)
+  (every (lambda (x y) (< (abs (- x y)) 1e-6)) a b))
+
+(test-assert "white is L* 100, a* 0, b* 0"
+  (lab-near? '(100 0 0) (xyz-to-lab 95.047 100 108.883)))
+(test-assert "black is L* 0" (lab-near? '(0 0 0) (xyz-to-lab 0 0 0)))
+(test-assert "a dark grey is on the straight part of L*: 903.3 Y"
+  (lab-near? (list (* 24389/27 0.005) 0 0)
+             (xyz-to-lab (* 0.005 95.047) 0.5 (* 0.005 108.883))))
+(test-assert "the two parts of L* meet"
+  (let ((t (/ 216 24389)))
+    (< (abs (- (car (xyz-to-lab 0 (* 100 (- t 1e-9)) 0))
+               (car (xyz-to-lab 0 (* 100 (+ t 1e-9)) 0))))
+       1e-5)))
+
 (test-end "tui-colors")

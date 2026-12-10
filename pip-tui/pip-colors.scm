@@ -343,22 +343,23 @@ to an xterm color number"
      (+ (* R 0.2126) (* G 0.7152) (* B 0.0722))
      (+ (* R 0.0193) (* G 0.1192) (* B 0.9505)))))
 
+(define (lab-f t)
+  ;; CIELAB's f, as CIE 15 defines it: a cube root, and below
+  ;; (6/29)^3 the straight line that meets it there with the same
+  ;; slope, so that f is smooth and f(0) = 4/29, which makes black L* 0.
+  (if (> t 216/24389)
+      (expt t 1/3)
+      (/ (+ (* 24389/27 t) 16) 116)))
+
 (define (xyz-to-lab cX cY cZ)
-  "Converts from one color space to another"
-  (let ((ref_Y 100.0)
-	(ref_Z 108.883)
-	(ref_X 95.047))
-    (let ((Y (/ cY ref_Y))
-	  (Z (/ cZ ref_Z))
-	  (X (/ cX ref_X)))
-      (define (transform1 a)
-	(if (> a 0.008856)
-	    (expt a (/ 1 3))
-	    (+ (* a 7.787) 0.00886)))
-      (list
-       (- (* 116 (transform1 Y)) 16)
-       (* 500 (- (transform1 X) (transform1 Y)))
-       (* 200 (- (transform1 Y) (transform1 Z)))))))
+  "Convert CIE XYZ, with Y from 0 to 100, to CIELAB (L* a* b*), with the
+D65 white point."
+  (let ((fx (lab-f (/ cX 95.047)))
+        (fy (lab-f (/ cY 100.0)))
+        (fz (lab-f (/ cZ 108.883))))
+    (list (- (* 116 fy) 16)
+          (* 500 (- fx fy))
+          (* 200 (- fy fz)))))
 
 (define (color-distance R1 G1 B1 R2 G2 B2)
  "Computes a metric of how similar two colors are. Anything
