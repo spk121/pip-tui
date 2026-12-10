@@ -77,6 +77,7 @@
   #:use-module (pip-tui tui-action)
   #:use-module (pip-tui tui-widget)
   #:use-module (pip-tui tui-button)
+  #:use-module (pip-tui typecheck)
   #:export (<tui-notebook>
             tui-notebook?
             tui-notebook-new
@@ -126,6 +127,25 @@
 (define (tui-notebook? x)
   (is-a? x <tui-notebook>))
 
+(define (widget-list? x)
+  (and (list? x) (every tui-widget? x)))
+
+(define (page-spec? x)
+  (or (string? x)
+      (and (pair? x) (string? (car x)) (widget-list? (cdr x)))))
+
+(define (check-tab-position who x)
+  (check-type who (lambda (p) (memq p '(top bottom))) x "top or bottom"))
+
+(define (check-color who x)
+  (check-type who (lambda (c) (and (exact-integer? c) (<= 0 c 255))) x
+              "a colour index from 0 to 255"))
+
+(define (check-page who nb i)
+  (check-type who exact-integer? i "an exact integer")
+  (check-range who (lambda (i) (< -1 i (tui-notebook-length nb))) i
+               "the index of a page"))
+
 (define (->page spec)
   (if (string? spec)
       (make <page> #:label spec)
@@ -138,6 +158,13 @@ element for each page: a list of its label and its widgets, or just a
 label.  The first page is shown.  PROPERTIES are keywords and values,
 such as #:tab-position 'top or #:boxed? #f.  tui-notebook-bar-height
 gives the height the tab bar needs."
+  (check-type "tui-notebook-new" (lambda (p) (and (list? p) (every page-spec? p)))
+              pages "a list of labels, or of lists of a label and widgets")
+  (check-tab-position "tui-notebook-new" (get-keyword #:tab-position properties 'bottom))
+  (check-color "tui-notebook-new"
+               (get-keyword #:current-color properties COLOR_INDEX_PIPLIGHTGREEN1))
+  (let ([line-color (get-keyword #:line-color properties #f)])
+    (when line-color (check-color "tui-notebook-new" line-color)))
   (let ([nb (apply make <tui-notebook> #:y y #:x x #:height height #:width width
                    properties)])
     (slot-set! nb 'pages (map ->page pages))
@@ -150,12 +177,15 @@ gives the height the tab bar needs."
   (if boxed 3 1))
 
 (define-widget-property tab-position
-  tui-notebook-tab-position tui-notebook-set-tab-position!)
+  tui-notebook-tab-position tui-notebook-set-tab-position!
+  check-tab-position)
 (define-widget-property boxed tui-notebook-boxed? tui-notebook-set-boxed!)
 (define-widget-property current-color
-  tui-notebook-current-color tui-notebook-set-current-color!)
+  tui-notebook-current-color tui-notebook-set-current-color!
+  check-color)
 (define-widget-property line-color
-  tui-notebook-line-color tui-notebook-set-line-color!)
+  tui-notebook-line-color tui-notebook-set-line-color!
+  (lambda (who c) (when c (check-color who c))))
 
 (define (pages nb) (slot-ref nb 'pages))
 
@@ -169,6 +199,7 @@ gives the height the tab bar needs."
 
 (define (tui-notebook-page-widgets nb i)
   "The widgets of page I of the notebook NB."
+  (check-page "tui-notebook-page-widgets" nb i)
   (slot-ref (list-ref (pages nb) i) 'widgets))
 
 (define (tui-notebook-current nb)
@@ -236,6 +267,7 @@ keyboard focus of its pages: the focusable widgets of pages that are
 not shown stop taking part in focus until their page is shown.  A
 widget on the page shown stays focusable, even if it is also on other
 pages."
+  (check-type "tui-notebook-attach!" action-map? amap "an action map")
   (slot-set! nb 'action-map amap)
   ;; The notebook goes first, so that it sees the pointer leave its
   ;; tabs even when another widget uses the mouse event.
@@ -251,9 +283,7 @@ pages."
 (define (tui-notebook-set-current! nb i)
   "Show page I of the notebook NB, and send (notebook-change I LABEL
 NB) if the page changed."
-  (unless (and (integer? i) (< -1 i (tui-notebook-length nb)))
-    (scm-error 'out-of-range "tui-notebook-set-current!"
-               "no page ~s" (list i) (list i)))
+  (check-page "tui-notebook-set-current!" nb i)
   (let ([old (slot-ref nb 'current)])
     (unless (= i old)
       (when (slot-ref nb 'action-map)
@@ -271,6 +301,8 @@ NB) if the page changed."
 (define (tui-notebook-add-page! nb label widgets)
   "Add a page with LABEL and WIDGETS after the last page of the
 notebook NB.  Its widgets are hidden unless it is the only page."
+  (check-type "tui-notebook-add-page!" string? label "a string")
+  (check-type "tui-notebook-add-page!" widget-list? widgets "a list of widgets")
   (slot-set! nb 'pages (append (pages nb)
                                (list (make <page> #:label label #:widgets widgets))))
   (show-current-page! nb)
