@@ -62,6 +62,18 @@ pip-tui NEWS                                              -*- outline -*-
   where a sextant pixel is 3 wide and 4 tall in a 1:2 cell
   (#:cell-aspect).  The C
   part is built by `make` when libpng is installed.
+- New module (pip-tui tui-image), widgets that draw renderings.
+  tui-image draws one, in a frame if it has a border, sized to fit.
+  tui-image-viewer shows an image's renderings in a frame, with [S]
+  [M] [L] buttons on its bottom edge; a drag moves an image bigger
+  than the frame, the mouse wheel changes the size keeping the point
+  under the pointer in place, and the arrows and + and - do the same
+  from the keyboard.  A click that does not move the image sends
+  (image-click X Y VIEWER), X and Y in pixels of the original image,
+  for using a picture as a map: rendering-cell->source maps a cell
+  back.  New demo tui-image-demo.
+- Colour pairs are kept in a hash table, and when ncurses can make no
+  more, the nearest pair already made is used.
 - pip-boy-demo makes sound: its tabs clunk, and its RADIO page plays
   three chiptune stations, with static as it is tuned, at the volume
   its buttons set.

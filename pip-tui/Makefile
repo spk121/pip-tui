@@ -148,8 +148,8 @@ TUI_SCM = \
 AUDIO_SCM = audio.scm chiptune.scm radio.scm
 
 # Images drawn with sextant characters, which work with or without the
-# image extension.
-PICTURE_SCM = image.scm
+# image extension, and the widgets that draw them.
+PICTURE_SCM = image.scm tui-image.scm
 
 # Database queries in menus, built only if guile-sqlite3 is installed.
 SQLITE_SCM = sqlite-menu.scm
@@ -194,7 +194,7 @@ ifeq ($(IMAGE_FOUND),yes)
 PICTURE_LIBS += $(IMAGE_LIB)
 endif
 
-pictures: core $(PICTURE_LIBS) $(PICTURE_GO)
+pictures: tui $(PICTURE_LIBS) $(PICTURE_GO)
 ifneq ($(IMAGE_FOUND),yes)
 	@echo "libpng not found: building (pip-tui image) without the image extension"
 endif
@@ -282,6 +282,7 @@ audio.go: action.go event.go
 chiptune.go: audio.go
 radio.go: audio.go chiptune.go
 image.go:
+tui-image.go: coords.go event.go pip-colors.go pip-color-names.go image.go tui-action.go tui-widget.go
 pip-image.go: pip-colors.go
 
 check: all

@@ -92,6 +92,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `tui-label-resize.scm` | Labels being resized |
 | `highlight-test.scm` | Highlighting part of a label |
 | `color-table.scm`, `color-names-table.scm` | The 256-colour palette and its names |
+| `tui-image-demo.scm` | A picture in a tui-image and in an image viewer: drag, wheel, size buttons, and clicks that name a pixel and a grid square (needs libpng) |
 | `png-dither-demo.scm` | A PNG drawn with block characters (needs `make media image`) |
 | `audio-demo.scm` | Typing clicks from the chiptune generator (silent without the audio engine or a sound server) |
 
@@ -216,7 +217,9 @@ estimates, as far as the receiver knows them.
       and one-line values.
 - [x] Info Menu: (alist) a scrolling two-column list of keys and long
       values, word-wrapped, so that entries may take several lines.
-- [ ] Image: (u32 array) an Unicode-art rendering of an RGB32 array
+- [x] Image: a rendering of a PNG in sextant characters, alone or in
+      a viewer with three sizes, panning, and clicks mapped back to the
+      image's pixels
 - [x] Form: (list) a form with fillable fields, on the ncurses form
       library, returning their values as an alist
 - [x] Text Entry: (string) a one-line entry that submits on Enter

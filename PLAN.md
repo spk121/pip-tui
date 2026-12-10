@@ -210,8 +210,14 @@ Phase 3 is complete; it ends at version 0.1.2.
         160 x 120 and 80 x 60 pixels, the height reduced more than the
         width for the shape of a sextant pixel.  `tests/test-image.scm` checks
         it, the search against a search of every pair and pattern.
-  - [ ] Draw a rendering in a widget, and take the old `png.scm`,
-        `pip-image.scm` and `pip_png.c` away.
+  - [x] Draw a rendering in a widget: `(pip-tui tui-image)` has
+        `tui-image`, one rendering in an optional frame, and
+        `tui-image-viewer`, a frame with size buttons, panning by drag
+        and arrows, the wheel for the size, and `image-click` with the
+        pixel of the original image.  `tests/test-tui-image.scm` and
+        `examples/tui-image-demo.scm`.
+  - [ ] Take the old `png.scm`, `pip-image.scm`, `pip_png.c` and
+        `png-dither-demo.scm` away.
 - [x] Audio engine: replace the single chiptune stream with the design
       in "Audio design" below.  The demos use it, and the old
       `(pip-tui pulseaudio)` is gone.
