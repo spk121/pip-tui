@@ -179,4 +179,29 @@
 (test-error "an unknown border type is an error" #t
   ((@ (pip-tui border) border-top-left-char) 'border-dotted))
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; The drawing procedures of (pip-tui render-lib)
+
+(with-test-screen (5 20)
+  (let ([pan (newwin 5 20 0 0)]
+        [key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [render-highlight (@ (pip-tui render-lib) render-highlight)]
+        [render-bar (@ (pip-tui render-lib) render-bar)]
+        [render-text (@ (pip-tui render-lib) render-text)]
+        [render-padding (@ (pip-tui render-lib) render-padding)])
+    (test-equal "render-bar: a bad vertical alignment, even one line high"
+      'wrong-type-arg
+      (key (lambda () (render-bar pan 0.5 #:coords-list (coords-new 0 0 1 10)
+                                  #:valign 'middle))))
+    (test-equal "render-bar: the ratio is a number" 'wrong-type-arg
+      (key (lambda () (render-bar pan +nan.0 #:coords-list (coords-new 0 0 1 10)))))
+    (test-equal "render-text: needs a coords list" 'wrong-type-arg
+      (key (lambda () (render-text pan "hi"))))
+    (test-equal "render-padding: the padding is not negative" 'wrong-type-arg
+      (key (lambda () (render-padding #:coords-list (coords-new 0 0 5 20)
+                                      #:hpad -1))))
+    (delwin pan)))
+
 (test-end "tui-widget")
