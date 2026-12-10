@@ -818,6 +818,10 @@ ae_engine_new (void)
   ae_engine *e = calloc (1, sizeof *e);
   if (!e)
     return NULL;
+  /* The locks first: ae_engine_free destroys them all.  */
+  pthread_mutex_init (&e->event_lock, NULL);
+  for (int i = 0; i < AE_PLAYERS; i++)
+    pthread_mutex_init (&e->players[i].cmd_lock, NULL);
   for (int i = 0; i < AE_PLAYERS; i++)
     {
       ae_player *p = &e->players[i];
@@ -832,14 +836,12 @@ ae_engine_new (void)
       ramp_init (&p->volume, 1.0f);
       ramp_init (&p->duck, 1.0f);
       p->duck_level = 1.0f;
-      pthread_mutex_init (&p->cmd_lock, NULL);
     }
   for (int i = 0; i < AE_LOOP_SLOTS; i++)
     {
       ramp_init (&e->loops[i].fade, 0.0f);
       ramp_init (&e->loops[i].volume, 1.0f);
     }
-  pthread_mutex_init (&e->event_lock, NULL);
   return e;
 }
 
