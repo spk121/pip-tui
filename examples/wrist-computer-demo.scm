@@ -64,7 +64,9 @@
 (tabclick-attach!)
 (buttonhover-attach!)
 (buttonclick-attach!)
-(radio-set-static! #t)
+;; Without the audio extension the built-in static has no known length.
+(when (audio-available?)
+  (radio-set-static! #t))
 
 ;;; The state of the resident.
 
