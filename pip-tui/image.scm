@@ -155,9 +155,9 @@ than the width, so that the picture keeps its shape there."
          (h (* (image-height image) pixel-aspect))
          (scale (min 1 (/ max-width w) (/ max-height h))))
     (image-resize image
-                  ;; image-resize takes exact sizes.
-                  (inexact->exact (max 1 (min max-width (round (* w scale)))))
-                  (inexact->exact (max 1 (min max-height (round (* h scale))))))))
+                  ;; image-resize takes exact integers.
+                  (inexact->exact (round (max 1 (min max-width (* w scale)))))
+                  (inexact->exact (round (max 1 (min max-height (* h scale))))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; The xterm palette
