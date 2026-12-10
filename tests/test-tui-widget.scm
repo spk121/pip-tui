@@ -173,4 +173,10 @@
     (test-equal "a widget without a layout stays put"
       '((1 2) (3 4)) (list (widget-position w) (widget-size w)))))
 
+;; The border characters.
+(test-assert "a border type has characters"
+  ((@ (pip-tui border) border-top-left-char) 'border-light))
+(test-error "an unknown border type is an error" #t
+  ((@ (pip-tui border) border-top-left-char) 'border-dotted))
+
 (test-end "tui-widget")

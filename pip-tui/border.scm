@@ -59,7 +59,12 @@
 	(cons 'border-block *box-chars-block*)))
 
 (define (border-char border-type pos)
-  (normal (string-ref (assoc-ref *box-alist* border-type) pos)))
+  (let ((chars (assq-ref *box-alist* border-type)))
+    (unless chars
+      (scm-error 'wrong-type-arg "border-char"
+                 "not a border type: ~S; they are ~S"
+                 (list border-type (map car *box-alist*)) (list border-type)))
+    (normal (string-ref chars pos))))
 
 (define (border-left-char border-type)
   (border-char border-type BOX_LEFT))
