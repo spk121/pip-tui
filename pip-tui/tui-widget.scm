@@ -25,6 +25,8 @@
   #:use-module (pip-tui event)
   #:use-module (pip-tui render-lib)
   #:use-module (pip-tui pip-color-names)
+  #:use-module (pip-tui border)
+  #:use-module (pip-tui typecheck)
   #:export (<tui-widget>
             tui-widget?
             define-widget-property
@@ -115,10 +117,46 @@
 (define (tui-widget? x)
   (is-a? x <tui-widget>))
 
+;; The checks of the properties of every widget, by slot.  Each raises
+;; an error naming WHO if VAL cannot be the value of SLOT.
+(define (color-index? x)
+  (and (exact-integer? x) (<= 0 x 255)))
+
+(define (check-widget-property who slot val)
+  (case slot
+    ((border-type)
+     ;; border-char knows the border types, and raises the error.
+     (border-left-char val))
+    ((horizontal-padding vertical-padding)
+     (check-type who exact-non-negative-integer? val
+                 "an exact non-negative integer"))
+    ((attributes)
+     (check-type who exact-integer? val "an exact integer"))
+    ((text-color bg-color border-color)
+     (check-type who color-index? val "a colour index from 0 to 255"))
+    ((focus-border-color)
+     (check-type who (lambda (c) (or (not c) (color-index? c))) val
+                 "#f or a colour index from 0 to 255"))
+    ((horizontal-alignment)
+     (check-type who (lambda (a) (memq a '(left center right))) val
+                 "one of left, center or right"))
+    ((vertical-alignment)
+     (check-type who (lambda (a) (memq a '(top center bottom))) val
+                 "one of top, center or bottom"))
+    ((layout)
+     (check-type who (lambda (l) (or (not l) (procedure? l))) val
+                 "a procedure or #f"))
+    (else #t)))
+
+(define widget-properties
+  '(border-type horizontal-padding vertical-padding attributes text-color
+    bg-color border-color focus-border-color horizontal-alignment
+    vertical-alignment layout))
+
 ;; Define GETTER and SETTER procedures for the slot SLOT of a widget.
-;; The setter recomputes derived state, since properties such as the
-;; border and padding change the space for the contents, then draws the
-;; widget again.
+;; The setter checks the value, recomputes derived state, since
+;; properties such as the border and padding change the space for the
+;; contents, then draws the widget again.
 (define-syntax define-widget-property
   (syntax-rules ()
     ((_ slot getter setter)
@@ -126,9 +164,21 @@
        (define (getter w)
          (slot-ref w 'slot))
        (define (setter w val)
+         (check-widget-property (symbol->string 'setter) 'slot val)
          (slot-set! w 'slot val)
          (widget-prepare! w)
          (widget-render! w))))))
+
+(define (check-place who place)
+  ;; PLACE is (Y X HEIGHT WIDTH).  ncurses makes a window of height or
+  ;; width 0 as big as the screen, so they must be positive.
+  (check-type who (lambda (p) (and (list? p) (= 4 (length p))
+                                   (and-map exact-integer? p)))
+              place "a list of four exact integers, (Y X HEIGHT WIDTH)")
+  (check-range who (lambda (n) (>= n 0)) (car place) "a line, 0 or more")
+  (check-range who (lambda (n) (>= n 0)) (cadr place) "a column, 0 or more")
+  (check-range who positive? (caddr place) "a positive height")
+  (check-range who positive? (cadddr place) "a positive width"))
 
 ;; Creating a widget takes the keywords #:y #:x #:height and #:width
 ;; for the position and size of its panel, plus a keyword for each
@@ -137,17 +187,29 @@
 (define (screen-layout w)
   "Return the (Y X HEIGHT WIDTH) that the layout procedure of the widget
 W gives for the current screen size."
-  (let ([size (getmaxyx (stdscr))])
-    ((slot-ref w 'layout) (car size) (cadr size))))
+  (let* ([size (getmaxyx (stdscr))]
+         [place ((slot-ref w 'layout) (car size) (cadr size))])
+    (check-type "screen-layout"
+                (lambda (p) (and (list? p) (= 4 (length p))
+                                 (and-map exact-integer? p)))
+                place "a list of four exact integers, (Y X HEIGHT WIDTH)")
+    ;; On a screen too small for it, a widget is at least 1 x 1.
+    (list (max 0 (car place)) (max 0 (cadr place))
+          (max 1 (caddr place)) (max 1 (cadddr place)))))
 
 (define-method (initialize (w <tui-widget>) initargs)
   (next-method)
+  (let ([who (symbol->string (class-name (class-of w)))])
+    (for-each (lambda (slot)
+                (check-widget-property who slot (slot-ref w slot)))
+              widget-properties))
   (let ([place (if (slot-ref w 'layout)
                    (screen-layout w)
                    (list (get-keyword #:y initargs 0)
                          (get-keyword #:x initargs 0)
                          (get-keyword #:height initargs 1)
                          (get-keyword #:width initargs 1)))])
+    (check-place (symbol->string (class-name (class-of w))) place)
     (slot-set! w 'panel (newwin (list-ref place 2) (list-ref place 3)
                                 (list-ref place 0) (list-ref place 1)
                                 #:panel #t)))
@@ -278,6 +340,7 @@ that the widgets of a page that is not shown cannot be used."
 
 (define (widget-set-layout! w layout)
   "Set the layout procedure of the widget W, and apply it now."
+  (check-widget-property "widget-set-layout!" 'layout layout)
   (slot-set! w 'layout layout)
   (when layout
     (apply widget-place! w (screen-layout w))))
@@ -296,11 +359,18 @@ that the widgets of a page that is not shown cannot be used."
 
 (define (widget-move! w y x)
   "Move the top-left corner of the widget W to line Y, column X."
+  (check-type "widget-move!" exact-integer? y "an exact integer")
+  (check-type "widget-move!" exact-integer? x "an exact integer")
   (move-panel (widget-panel w) y x))
 
 (define (widget-resize! w height width)
-  "Resize the widget W and draw it again."
-  (resize (widget-panel w) height width)
+  "Resize the widget W and draw it again.  A widget is at least 1 x 1:
+a height or width of 0 is 1."
+  (check-type "widget-resize!" exact-non-negative-integer? height
+              "an exact non-negative integer")
+  (check-type "widget-resize!" exact-non-negative-integer? width
+              "an exact non-negative integer")
+  (resize (widget-panel w) (max 1 height) (max 1 width))
   ;; The panel library repaints what a panel uncovers when it moves,
   ;; but not when its window shrinks, so mark everything underneath
   ;; as changed.

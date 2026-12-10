@@ -245,7 +245,7 @@ border.go:
 pip-colors.go: pip-color-names.go typecheck.go $(CORE_LIB)
 render-lib.go: border.go coords.go pip-color-names.go pip-colors.go string-lib.go typecheck.go
 tui-action.go: typecheck.go pip-color-names.go time.go action-map.go event.go
-tui-widget.go: coords.go action.go event.go render-lib.go pip-color-names.go
+tui-widget.go: coords.go action.go event.go render-lib.go pip-color-names.go border.go typecheck.go
 tui-label.go: render-lib.go tui-widget.go
 tui-typewriter.go: coords.go event.go pip-colors.go string-lib.go tui-action.go tui-widget.go
 tui-progress-bar.go: string-lib.go pip-color-names.go coords.go render-lib.go tui-widget.go
