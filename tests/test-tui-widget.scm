@@ -191,6 +191,10 @@
         [render-bar (@ (pip-tui render-lib) render-bar)]
         [render-text (@ (pip-tui render-lib) render-text)]
         [render-padding (@ (pip-tui render-lib) render-padding)])
+    (test-equal "render-highlight: false colours are the default" 'no-error
+      (key (lambda ()
+             (render-highlight pan 0 0 0 3 #:coords-list (coords-new 0 0 5 20)
+                               #:hotspot-fg-color #f #:hotspot-bg-color #f))))
     (test-equal "render-bar: a bad vertical alignment, even one line high"
       'wrong-type-arg
       (key (lambda () (render-bar pan 0.5 #:coords-list (coords-new 0 0 1 10)

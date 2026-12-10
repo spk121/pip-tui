@@ -363,12 +363,15 @@ highlighted region is text-like in its extent: starting as (x0,y0) and
 proceeding right, wrapping to the next line if necessary.  X0, Y1, X1
 and Y1 are relative to the origin in COORDS-LIST, if provided.  If any
 of ATTR, FG-COLOR, or BG-COLOR are not false, they are applied to
-hotspot region."
+hotspot region; a false colour is the default, black on white."
   (check-coords "render-highlight" coords-list)
   (for-each (lambda (n) (check-type "render-highlight" exact-integer? n
                                     "an exact integer"))
             (list y0 x0 y1 x1))
-
+  (unless hotspot-fg-color
+    (set! hotspot-fg-color RENDER_DEFAULT_HOTSPOT_FG_COLOR))
+  (unless hotspot-bg-color
+    (set! hotspot-bg-color RENDER_DEFAULT_HOTSPOT_BG_COLOR))
   (let ([height (coords-get-height coords-list)]
 	[width (coords-get-width coords-list)]
 	[start-y (coords-get-start-y coords-list)]
@@ -377,9 +380,7 @@ hotspot region."
 	
     (if (not hotspot-attr)
 	(set! hotspot-attr A_NORMAL))
-    (if (and (not hotspot-fg-color) (not hotspot-bg-color))
-	(attr-set! panel hotspot-attr (color-indices-get-color-pair-index hotspot-fg-color hotspot-bg-color))
-	(attr-set! panel hotspot-attr))
+    (attr-set! panel hotspot-attr)
 
     (set! highlight
       (lambda (_y _x0 _x1)
