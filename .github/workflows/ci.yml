@@ -2,8 +2,11 @@
 # then run make check and the demos (ci/run-ci.sh).
 name: CI
 
+# Pushes to master, and pull requests, so that a branch with a pull
+# request open is not tested twice for each push.
 on:
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
