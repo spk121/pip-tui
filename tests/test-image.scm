@@ -30,7 +30,9 @@
   "An image of W x H from PIXELS, a list of RGB lists, across then down."
   (make-image w h (u8-list->bytevector (concatenate pixels))))
 
-(define distance2 (@@ (pip-tui image) %color-distance2))
+;; Looked up when called, since the extension that defines it may not
+;; be built.
+(define (distance2 a b) ((@@ (pip-tui image) %color-distance2) a b))
 
 ;; The pattern of a sextant character: bit K is pixel K of the cell,
 ;; across then down, set where the foreground shows.
@@ -147,6 +149,8 @@ the nearer of the two."
     '(240 240) (size (image-fit (solid 480 640 '(0 0 0)) 320 240 #:pixel-aspect 3/4)))
   (test-equal "an image that fits is squashed but not enlarged"
     '(50 30) (size (image-fit (solid 50 40 '(0 0 0)) 320 240 #:pixel-aspect 3/4)))
+  (test-equal "an inexact pixel aspect gives exact sizes"
+    '(320 180) (size (image-fit (solid 640 480 '(0 0 0)) 320 240 #:pixel-aspect 0.75)))
   (test-equal "a colour is kept" '(10 200 30)
     (image-ref (image-resize (solid 7 5 '(10 200 30)) 3 2) 1 1))
   (test-equal "pixels are averaged in linear light: black and white make 188"
