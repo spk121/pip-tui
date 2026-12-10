@@ -176,4 +176,24 @@
 
 (remove-hook! typewriter-hook tw-note!)
 
+(with-test-screen (5 30)
+  (let ([key (lambda (thunk)
+               (catch #t (lambda () (thunk) 'no-error)
+                 (lambda (k . args) k)))]
+        [w (tui-typewriter-new 0 0 3 12 #:text "abc def")])
+    (test-equal "a negative rate is refused" 'out-of-range
+      (key (lambda () (tui-typewriter-set-rate! w -5))))
+    (test-equal "and not kept" 50 (tui-typewriter-rate w))
+    (test-equal "the text is a string" 'wrong-type-arg
+      (key (lambda () (tui-typewriter-set-text! w 'abc))))
+    (test-equal "and is kept" "abc def" (tui-typewriter-text w))
+    (test-equal "a count to type is an integer" 'wrong-type-arg
+      (key (lambda () (tui-typewriter-advance! w 1.5))))
+    (test-equal "the cursor is a character" 'wrong-type-arg
+      (key (lambda () (tui-typewriter-set-cursor! w "_"))))
+    (test-equal "a line indent is of a line there is" 'out-of-range
+      (key (lambda () (tui-typewriter-line-indent w 5))))
+    (test-equal "a new typewriter's text is a string" 'wrong-type-arg
+      (key (lambda () (tui-typewriter-new 0 0 3 12 #:text 42))))))
+
 (test-end "tui-typewriter")

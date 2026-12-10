@@ -6,6 +6,7 @@
   #:use-module (pip-tui pip-colors)
   #:use-module (pip-tui string-lib)
   #:use-module (pip-tui tui-widget)
+  #:use-module (pip-tui typecheck)
   #:use-module ((pip-tui tui-action) #:select (enqueue-symbolic-action))
   #:export (<tui-typewriter>
             tui-typewriter?
@@ -86,6 +87,27 @@
 
 (define (tui-typewriter? x)
   (is-a? x <tui-typewriter>))
+
+(define (check-text who text)
+  (check-type who string? text "a string"))
+
+(define (check-rate who rate)
+  (check-type who real? rate "a real number")
+  (check-range who non-negative-real? rate "0 or more"))
+
+(define (check-cursor who cursor)
+  (check-type who (lambda (c) (or (not c) (char? c))) cursor
+              "#f or a character"))
+
+(define (check-line who w i)
+  (check-type who exact-integer? i "an exact integer"))
+
+(define-method (initialize (w <tui-typewriter>) initargs)
+  (let ([who (symbol->string (class-name (class-of w)))])
+    (check-text who (get-keyword #:text initargs ""))
+    (check-rate who (get-keyword #:rate initargs 50))
+    (check-cursor who (get-keyword #:cursor initargs #f)))
+  (next-method))
 
 (define (tui-typewriter-new y x height width . properties)
   "Create a typewriter of HEIGHT lines and WIDTH columns with its
@@ -193,6 +215,7 @@ strings, one for each line, typed or not."
 (define (tui-typewriter-line-row w i)
   "Return the row of the content area of the typewriter W that line I
 of its wrapped text is drawn on, or #f if it is not shown."
+  (check-line "tui-typewriter-line-row" w i)
   (let ([v (view w)])
     (and (<= (car v) i (cadr v))
          (+ (caddr v) (- i (car v))))))
@@ -200,6 +223,7 @@ of its wrapped text is drawn on, or #f if it is not shown."
 (define (tui-typewriter-row-line w row)
   "Return the line of the wrapped text of the typewriter W drawn on
 ROW of its content area, or #f if none is."
+  (check-type "tui-typewriter-row-line" exact-integer? row "an exact integer")
   (let* ([v (view w)]
          [i (+ (car v) (- row (caddr v)))])
     (and (<= (car v) i (cadr v)) i)))
@@ -207,6 +231,10 @@ ROW of its content area, or #f if none is."
 (define (tui-typewriter-line-indent w i)
   "Return the cells before line I of the wrapped text of the typewriter
 W, from its horizontal alignment."
+  (check-line "tui-typewriter-line-indent" w i)
+  (check-range "tui-typewriter-line-indent"
+               (lambda (i) (< -1 i (vector-length (slot-ref w 'lines)))) i
+               "a line of the wrapped text")
   (align-offset w (vector-ref (slot-ref w 'lines) i)
                 (coords-get-width (widget-content-coords w))))
 
@@ -282,6 +310,8 @@ W, from its horizontal alignment."
 end as one, as if N characters' worth of time had passed.  With
 SILENT, the hooks do not run, as for catching up with typing that
 happened unseen."
+  (check-type "tui-typewriter-advance!" exact-non-negative-integer? n
+              "an exact non-negative integer")
   (unless (slot-ref w 'done)
     (let loop ([n n] [typed '()])
       (let ([c (and (positive? n) (type-one! w))])
@@ -328,6 +358,7 @@ presses a key to skip the typing."
 (define (tui-typewriter-set-text! w text)
   "Replace the text of the typewriter W with TEXT, and start typing it
 from the beginning."
+  (check-text "tui-typewriter-set-text!" text)
   (slot-set! w 'text text)
   (slot-set! w 'typed 0)
   (slot-set! w 'owed 0)
@@ -338,6 +369,7 @@ from the beginning."
 (define (tui-typewriter-add-text! w text)
   "Add TEXT to the end of the text of the typewriter W, to be typed
 after what is there, as a terminal prints more output."
+  (check-text "tui-typewriter-add-text!" text)
   (slot-set! w 'text (string-append (slot-ref w 'text) text))
   (when (slot-ref w 'done)
     (slot-set! w 'owed 0)
@@ -350,6 +382,8 @@ after what is there, as a terminal prints more output."
 
 (define (tui-typewriter-set-rate! w rate)
   "Set the speed of the typewriter W to RATE characters a second."
+  (check-rate "tui-typewriter-set-rate!" rate)
   (slot-set! w 'rate rate))
 
-(define-widget-property cursor tui-typewriter-cursor tui-typewriter-set-cursor!)
+(define-widget-property cursor tui-typewriter-cursor tui-typewriter-set-cursor!
+  check-cursor)
