@@ -86,13 +86,14 @@
                                         d (iota 6)))))
                    best (iota 64))))))))
 
-(define (best-error-by-pairs pixels palette n)
-  "The least error over every pair of the N colours, each pixel taking
-the nearer of the two."
-  (let ((d (map (lambda (px)
-                  (list->vector (map (lambda (c) (distance2 px (palette-ref palette c)))
-                                     (iota n))))
-                pixels)))
+(define (best-error-by-pairs pixels palette colors)
+  "The least error over every pair of COLORS, a list of palette indices,
+each pixel taking the nearer of the two."
+  (let* ((n (length colors))
+         (d (map (lambda (px)
+                   (list->vector (map (lambda (c) (distance2 px (palette-ref palette c)))
+                                      colors)))
+                 pixels)))
     (let loop ((a 0) (b 0) (best +inf.0))
       (cond
        ((= a n) best)
@@ -186,18 +187,18 @@ the nearer of the two."
       (list (rendering-columns r) (rendering-rows r))))
   (let ((w '(255 255 255)) (k '(0 0 0)))
     (test-equal "the top-left pixel is sextant 1, in the foreground"
-      ;; White and black are colours 15 and 0; 231 and 16 are the same
-      ;; colours, and the first is chosen.
-      (list #\x1FB00 15 0)
+      ;; White and black are colours 231 and 16: 15 and 0 are the same,
+      ;; but terminal themes change them, so they are not used.
+      (list #\x1FB00 231 16)
       (rendering-ref (image->rendering (image-of 2 3 (list w k k k k k))) 0 0))
     (test-equal "the bottom-right pixel is sextant 6"
-      (list #\x1FB1E 15 0)
+      (list #\x1FB1E 231 16)
       (rendering-ref (image->rendering (image-of 2 3 (list k k k k k w))) 0 0))
     (test-equal "a left column is U+258C"
-      (list #\x258C 15 0)
+      (list #\x258C 231 16)
       (rendering-ref (image->rendering (image-of 2 3 (list w k w k w k))) 0 0))
     (test-equal "and so is a right column, with the colours swapped"
-      (list #\x258C 0 15)
+      (list #\x258C 16 231)
       (rendering-ref (image->rendering (image-of 2 3 (list k w k w k w))) 0 0)))
 
   (let* ((state (seed->random-state 54))
@@ -234,13 +235,81 @@ the nearer of the two."
     (test-assert "with the xterm palette, the least error of every pair"
       (every (lambda (col)
                (< (abs (- (cell-error img r xterm-palette col 0)
-                          (best-error-by-pairs (cell-pixels img col 0) xterm-palette 256)))
+                          (best-error-by-pairs (cell-pixels img col 0) xterm-palette
+                                              xterm-portable-colors)))
                   1e-6))
              (iota 3))))
   (test-equal "a palette of one colour"
     (list #\space 0 0)
     (rendering-ref (image->rendering (solid 2 3 '(9 9 9)) #:palette (u8-list->bytevector '(1 2 3)))
                    0 0))
+  (let ((w '(255 255 255)) (k '(0 0 0)))
+    (test-equal "with #:colors #f, every colour of the palette is used"
+      (list #\x1FB00 15 0)
+      (rendering-ref (image->rendering (image-of 2 3 (list w k k k k k)) #:colors #f)
+                     0 0))
+    (test-equal "#:colors limits the colours to those"
+      (list #\x1FB00 15 1)
+      (rendering-ref (image->rendering (image-of 2 3 (list w k k k k k)) #:colors '(1 15))
+                     0 0)))
+  (test-assert "by default, no system colour is used"
+    (let ((r (image->rendering (random-image 20 12 (seed->random-state 3)))))
+      (every (lambda (c) (>= c 16))
+             (append (u8vector->list (rendering-foreground r))
+                     (u8vector->list (rendering-background r))))))
+  (test-error "a colour to use is in the palette" #t
+    (image->rendering (solid 2 3 '(0 0 0)) #:palette (u8-list->bytevector '(1 2 3))
+                      #:colors '(1)))
+  (test-error "and #:colors is a list of indices" #t
+    (image->rendering (solid 2 3 '(0 0 0)) #:colors '()))
+  ;; Dithering.
+  (let ()
+    (define (srgb->linear v)
+      (let ((c (/ v 255.)))
+        (if (<= c 0.04045) (/ c 12.92) (expt (/ (+ c 0.055) 1.055) 2.4))))
+    (define (shown-pixels img r)
+      ;; The colour each pixel of IMG is shown in by R.
+      (append-map
+       (lambda (y)
+         (map (lambda (x)
+                (let* ((cell (rendering-ref r (quotient x 2) (quotient y 3)))
+                       (k (+ (logand x 1) (* 2 (remainder y 3))))
+                       (p (char-pattern (char->integer (car cell)))))
+                  (palette-ref xterm-palette (if (logbit? k p) (cadr cell) (caddr cell)))))
+              (iota (image-width img))))
+       (iota (image-height img))))
+    (define (mean-linear-blue img r)
+      (let ((px (shown-pixels img r)))
+        (/ (apply + (map (lambda (rgb) (srgb->linear (caddr rgb))) px))
+           (length px))))
+    (let ((img (solid 6 6 '(95 135 175))))
+      (test-equal "a colour of the palette is drawn the same, dithered or not"
+        (rendering-codepoints (image->rendering img))
+        (rendering-codepoints (image->rendering img #:dither? #t))))
+    ;; Blue 60 is between the palette's 0 and 95: one of them is drawn
+    ;; everywhere, but dithered, a mix of them that is as bright.
+    (let* ((img (solid 30 30 '(0 0 60)))
+           (want (srgb->linear 60))
+           (plain (mean-linear-blue img (image->rendering img)))
+           (dithered (mean-linear-blue img (image->rendering img #:dither? #t))))
+      (test-assert "undithered, a colour between the palette's is off"
+        (> (abs (- plain want)) 0.01))
+      (test-assert "dithered, it averages out"
+        (< (abs (- dithered want)) 0.002)))
+    (for-each
+     (lambda (size)
+       (let* ((img (solid (car size) (cadr size) '(128 128 128)))
+              (r (image->rendering img #:colors '(16 231) #:dither? #t)))
+         (test-assert (format #f "black and white dithering preserves brightness at ~ax~a"
+                              (car size) (cadr size))
+           (< (abs (- (mean-linear-blue img r) (srgb->linear 128))) 0.03))))
+     '((60 60) (61 61) (61 60) (60 61) (1 90) (90 1)))
+    (test-equal "an image of odd size is dithered, edges and all" '(3 3)
+      (let ((r (image->rendering (random-image 5 7 (seed->random-state 4)) #:dither? #t)))
+        (list (rendering-columns r) (rendering-rows r))))
+    (test-equal "image-renderings dithers too" '(large medium small)
+      (map car (image-renderings (solid 64 48 '(0 0 60)) #:dither? #t))))
+
   (test-error "a palette must be RGB triples" #t
     (image->rendering (solid 2 3 '(0 0 0)) #:palette (u8-list->bytevector '(1 2))))
 

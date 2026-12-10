@@ -60,13 +60,11 @@ lab_f (double t)
   return t > 216.0 / 24389.0 ? cbrt (t) : (24389.0 / 27.0 * t + 16.0) / 116.0;
 }
 
-/* The CIELAB of an sRGB colour, with the D65 white point.  */
+/* The CIELAB of a colour in linear sRGB, each component from 0 to 1,
+   with the D65 white point.  */
 static void
-rgb_to_lab (const uint8_t *rgb, double lab[3])
+linear_to_lab (double r, double g, double b, double lab[3])
 {
-  double r = srgb_to_linear_table[rgb[0]];
-  double g = srgb_to_linear_table[rgb[1]];
-  double b = srgb_to_linear_table[rgb[2]];
   double x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
   double y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
   double z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883;
@@ -74,6 +72,14 @@ rgb_to_lab (const uint8_t *rgb, double lab[3])
   lab[0] = 116.0 * fy - 16.0;
   lab[1] = 500.0 * (fx - fy);
   lab[2] = 200.0 * (fy - fz);
+}
+
+/* The CIELAB of an sRGB colour, with the D65 white point.  */
+static void
+rgb_to_lab (const uint8_t *rgb, double lab[3])
+{
+  linear_to_lab (srgb_to_linear_table[rgb[0]], srgb_to_linear_table[rgb[1]],
+                 srgb_to_linear_table[rgb[2]], lab);
 }
 
 static double
@@ -245,9 +251,74 @@ pattern_codepoint (int p)
   return 0x1FB00 + p - 1 - (p > 21) - (p > 42);
 }
 
+/* Floyd-Steinberg dithering, cell by cell.  Once the cell at COL, ROW
+   has been matched, each of its pixels inside the image, LIN in linear
+   light with its error added, passes what its colour misses on with
+   Floyd and Steinberg's weights.  The six pixels of a cell are matched
+   together, so the error goes to the nearest pixels not yet matched:
+   7/16 to the right, shared across the next cell on the same line,
+   and 3/16, 5/16 and 1/16 below left, below and below right, shared
+   across the lines of the next row of cells.  At the edges of the
+   image, the shares of pixels that are not there go to the others, so
+   that no error is lost but at the last cell.  Pixel K shows FG if bit
+   K of PATTERN is set, and otherwise BG.  */
+static void
+diffuse (float *err, int w, int h, int col, int row, double lin[6][3],
+         const uint8_t *pal, int fg, int bg, int pattern)
+{
+  static const double weight[3] = { 3.0, 5.0, 1.0 };
+  int right = col < (w - 1) / 2 ? col * 2 + 2 : -1;
+  int below = row < (h - 1) / 3 ? row * 3 + 3 : -1;
+  for (int k = 0; k < 6; k++)
+    {
+      int x = col * 2 + (k & 1), y = row * 3 + (k >> 1);
+      if (x >= w || y >= h)
+        continue;               /* a repeat of the edge, not a pixel */
+      const uint8_t *c = pal + 3 * ((pattern >> k) & 1 ? fg : bg);
+      double e[3];
+      for (int ch = 0; ch < 3; ch++)
+        e[ch] = lin[k][ch] - srgb_to_linear_table[c[ch]];
+      int tx[11], ty[11], count = 0;
+      double wt[11];
+      double total = 0;
+      if (right >= 0)
+        {
+          int n = w - right < 2 ? w - right : 2;
+          for (int j = 0; j < n; j++)
+            {
+              tx[count] = right + j;
+              ty[count] = y;
+              wt[count++] = 7.0 / n;
+              total += 7.0 / n;
+            }
+        }
+      if (below >= 0)
+        {
+          int n = h - below < 3 ? h - below : 3;
+          for (int t = 0; t < 3; t++)
+            if (x + (t - 1) >= 0 && x + (t - 1) < w)
+              for (int j = 0; j < n; j++)
+                {
+                  tx[count] = x + (t - 1);
+                  ty[count] = below + j;
+                  wt[count++] = weight[t] / n;
+                  total += weight[t] / n;
+                }
+        }
+      for (int t = 0; t < count; t++)
+        {
+          size_t o = ((size_t) ty[t] * w + tx[t]) * 3;
+          for (int ch = 0; ch < 3; ch++)
+            err[o + ch] += e[ch] * wt[t] / total;
+        }
+    }
+}
+
 /* Return (COLUMNS ROWS CODEPOINTS FOREGROUND BACKGROUND) for PIXELS, of
    W x H, in sextants of the colours of PALETTE, a bytevector of RGB
-   triples.  A cell is 2 pixels across and 3 down, and pixels past the
+   triples: only those whose indices are in COLORS, a bytevector, if it
+   is given and not #f.  If DITHER is given and true, the error of each
+   cell is spread to the cells after it, by diffuse.  A cell is 2 pixels across and 3 down, and pixels past the
    edge of the image repeat its last row or column.  CODEPOINTS is a
    u32vector and FOREGROUND and BACKGROUND are u8vectors of palette
    indices, each cell by cell, across and then down.
@@ -259,7 +330,8 @@ pattern_codepoint (int p)
    background are both that colour: a right column is a left column with
    its colours swapped.  */
 static SCM
-image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
+image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette, SCM colors,
+                   SCM dither)
 {
   SCM_ASSERT_TYPE (scm_is_bytevector (pixels), pixels, SCM_ARG1, "image->sextants",
                    "bytevector");
@@ -276,12 +348,54 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
   if (n < 1 || n > 256 || plen % 3)
     scm_misc_error ("image->sextants",
                     "the palette must be 1 to 256 RGB triples", SCM_EOL);
+  /* The colours that may be used: COLORS, a bytevector of palette
+     indices, or every colour of the palette.  */
+  int cand[256];
+  int m;
+  if (SCM_UNBNDP (colors) || scm_is_false (colors))
+    {
+      m = n;
+      for (int j = 0; j < n; j++)
+        cand[j] = j;
+    }
+  else
+    {
+      SCM_ASSERT_TYPE (scm_is_bytevector (colors), colors, SCM_ARG5,
+                       "image->sextants", "bytevector or #f");
+      size_t clen = SCM_BYTEVECTOR_LENGTH (colors);
+      if (clen < 1 || clen > 256)
+        scm_misc_error ("image->sextants",
+                        "the colours to use must be 1 to 256 palette indices",
+                        SCM_EOL);
+      const uint8_t *ci = (const uint8_t *) SCM_BYTEVECTOR_CONTENTS (colors);
+      m = clen;
+      for (int j = 0; j < m; j++)
+        {
+          if (ci[j] >= n)
+            scm_out_of_range_pos ("image->sextants", colors, scm_from_int (5));
+          cand[j] = ci[j];
+        }
+    }
   const uint8_t *src = (const uint8_t *) SCM_BYTEVECTOR_CONTENTS (pixels);
   const uint8_t *pal = (const uint8_t *) SCM_BYTEVECTOR_CONTENTS (palette);
 
+  /* Indexed by J, for the colour CAND[J].  */
   double pal_lab[256][3];
-  for (int c = 0; c < n; c++)
-    rgb_to_lab (pal + 3 * c, pal_lab[c]);
+  for (int j = 0; j < m; j++)
+    rgb_to_lab (pal + 3 * cand[j], pal_lab[j]);
+
+  int dithering = !SCM_UNBNDP (dither) && scm_is_true (dither);
+  /* With dithering, the error carried to each pixel, in linear light.
+     Freed however this procedure is left.  */
+  float *err = NULL;
+  scm_dynwind_begin (0);
+  if (dithering)
+    {
+      err = calloc ((size_t) w * h * 3, sizeof *err);
+      if (!err)
+        scm_report_out_of_memory ();
+      scm_dynwind_free (err);
+    }
 
   /* Not (w + 1) / 2, which overflows at INT_MAX.  */
   int cols = w / 2 + w % 2, rows = h / 3 + (h % 3 != 0);
@@ -303,15 +417,35 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
         /* The distance of each pixel of the cell to each colour, and to
            the nearest colour.  */
         double nearest[6];
+        /* With dithering, each pixel in linear light, its error added.
+           It is matched clamped to 0 to 1, but its error is taken from
+           it clamped only to -1/2 to 3/2, so that error is not lost to
+           the clamping, but cannot grow without bound where no colour
+           of the palette is near.  */
+        double lin[6][3];
         for (int k = 0; k < 6; k++)
           {
             int x = col * 2 + (k & 1), y = row * 3 + (k >> 1);
             if (x >= w) x = w - 1;
             if (y >= h) y = h - 1;
             double lab[3];
-            rgb_to_lab (src + ((size_t) y * w + x) * 3, lab);
+            if (dithering)
+              {
+                size_t o = ((size_t) y * w + x) * 3;
+                for (int ch = 0; ch < 3; ch++)
+                  {
+                    double v = srgb_to_linear_table[src[o + ch]] + err[o + ch];
+                    lin[k][ch] = v < -0.5 ? -0.5 : v > 1.5 ? 1.5 : v;
+                  }
+                double c[3];
+                for (int ch = 0; ch < 3; ch++)
+                  c[ch] = lin[k][ch] < 0.0 ? 0.0 : lin[k][ch] > 1.0 ? 1.0 : lin[k][ch];
+                linear_to_lab (c[0], c[1], c[2], lab);
+              }
+            else
+              rgb_to_lab (src + ((size_t) y * w + x) * 3, lab);
             nearest[k] = DBL_MAX;
-            for (int c = 0; c < n; c++)
+            for (int c = 0; c < m; c++)
               {
                 d[k][c] = lab_distance2 (lab, pal_lab[c]);
                 if (d[k][c] < nearest[k])
@@ -322,7 +456,7 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
         /* One colour for the whole cell is where the search starts.  */
         int best1 = 0, best2 = 0, best_pattern = 63;
         double best = DBL_MAX;
-        for (int c = 0; c < n; c++)
+        for (int c = 0; c < m; c++)
           {
             double e = 0;
             for (int k = 0; k < 6; k++)
@@ -334,7 +468,7 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
               }
           }
 
-        for (int c1 = 0; c1 < n; c1++)
+        for (int c1 = 0; c1 < m; c1++)
           {
             /* No partner for C1 can do better than the nearest colour
                to each pixel that C1 does not show better.  */
@@ -343,7 +477,7 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
               bound += d[k][c1] < nearest[k] ? d[k][c1] : nearest[k];
             if (bound >= best)
               continue;
-            for (int c2 = c1 + 1; c2 < n; c2++)
+            for (int c2 = c1 + 1; c2 < m; c2++)
               {
                 double e = 0;
                 int pattern = 0;
@@ -372,6 +506,12 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
 
         size_t i = (size_t) row * cols + col;
         int p = best_pattern;
+        /* From candidates to palette indices.  */
+        best1 = cand[best1];
+        best2 = cand[best2];
+
+        if (dithering)
+          diffuse (err, w, h, col, row, lin, pal, best1, best2, best_pattern);
         /* The foreground shows at most half the cell.  */
         if (__builtin_popcount (p) > 3)
           {
@@ -404,6 +544,7 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
   scm_array_handle_release (&h_cp);
   scm_array_handle_release (&h_fg);
   scm_array_handle_release (&h_bg);
+  scm_dynwind_end ();
   scm_remember_upto_here_2 (pixels, palette);
   return scm_list_5 (scm_from_int (cols), scm_from_int (rows), s_cp, s_fg, s_bg);
 }
@@ -435,6 +576,6 @@ pip_image_init (void)
   init_tables ();
   scm_c_define_gsubr ("%load-png", 1, 0, 0, image_load_png);
   scm_c_define_gsubr ("%image-resize", 5, 0, 0, image_resize);
-  scm_c_define_gsubr ("%image->sextants", 4, 0, 0, image_to_sextants);
+  scm_c_define_gsubr ("%image->sextants", 4, 2, 0, image_to_sextants);
   scm_c_define_gsubr ("%color-distance2", 2, 0, 0, image_color_distance2);
 }

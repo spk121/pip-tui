@@ -120,7 +120,7 @@ demo tui-terminal-demo         "ROWLAND"          Enter sleep:1 Enter
 demo tui-typewriter-demo       "PIP-TUI UNIFIED"  x sleep:1 1 sleep:1 x q
 demo audio-demo                "HELLO"            Enter sleep:1 Enter
 demo wrist-computer-demo       "STATUS"           2 3 4 1 q
-demo tui-image-demo            "q quits"          Right q
+demo tui-image-demo            "q quits"          Right d sleep:2 d q
 demo sqlite-menu-demo          "Energy cell"      a q
 
 rm -rf "$out"

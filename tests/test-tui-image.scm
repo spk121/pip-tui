@@ -20,10 +20,12 @@
 (define (ti-index row col) (+ 16 (* 20 row) col))
 
 (define (ti-cell-color row col)
-  ;; The colour the cell is drawn in: the first palette entry of its
-  ;; colour, as some are the same, such as 0 and 16, black.
+  ;; The colour the cell is drawn in: the first entry of its colour
+  ;; among the colours used, 16 to 255, as some are the same, such as
+  ;; 16 and 232... none here, but the search is kept honest.
   (let ((rgb (palette-ref xterm-palette (ti-index row col))))
-    (find (lambda (i) (equal? rgb (palette-ref xterm-palette i))) (iota 256))))
+    (find (lambda (i) (equal? rgb (palette-ref xterm-palette i)))
+          xterm-portable-colors)))
 
 (define (ti-image)
   (let ((bv (make-bytevector (* 3 40 30))))
@@ -68,7 +70,7 @@
                                  (append white black black black black black))))
            (w (tui-image-new 0 0 (image->rendering img))))
       (test-equal "a sextant character is drawn" "🬀" (screen-line 0))
-      (test-equal "in its colours" '(15 0) (screen-colors 0 0))))
+      (test-equal "in its colours" '(231 16) (screen-colors 0 0))))
 
   (with-test-screen (14 30)
     (let* ((r (cdr (assq 'small (ti-renderings))))
