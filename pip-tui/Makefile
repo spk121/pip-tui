@@ -130,6 +130,7 @@ TUI_SCM = \
  tui-action.scm \
  tui-widget.scm \
  tui-label.scm \
+ tui-typewriter.scm \
  tui-progress-bar.scm \
  tui-terminal.scm \
  tui-menubar.scm \
@@ -245,6 +246,7 @@ render-lib.go: border.go coords.go pip-color-names.go pip-colors.go string-lib.g
 tui-action.go: typecheck.go pip-color-names.go time.go action-map.go event.go
 tui-widget.go: coords.go action.go event.go render-lib.go pip-color-names.go
 tui-label.go: render-lib.go tui-widget.go
+tui-typewriter.go: coords.go event.go pip-colors.go string-lib.go tui-action.go tui-widget.go
 tui-progress-bar.go: string-lib.go pip-color-names.go coords.go render-lib.go tui-widget.go
 tui-terminal.go: typecheck.go time.go data-lib.go string-lib.go hotspot.go coords.go event.go action.go pip-color-names.go render-lib.go tui-action.go tui-widget.go
 tui-menubar.go: data-lib.go event.go tui-action.go tui-widget.go tui-label.go
@@ -255,7 +257,7 @@ tui-notebook.go: string-lib.go coords.go event.go action-map.go pip-colors.go pi
 tui-entry.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go
 tui-text-area.go: string-lib.go coords.go event.go pip-colors.go tui-action.go tui-widget.go tui-button.go tui-entry.go
 tui-form.go: string-lib.go pip-colors.go pip-color-names.go
-pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-progress-bar.go tui-terminal.go tui-menubar.go tui-list-menu.go tui-button.go tui-dialog.go tui-notebook.go tui-entry.go tui-text-area.go tui-form.go
+pip-tui.go: action.go action-map.go event.go tui-action.go tui-widget.go border.go pip-colors.go pip-color-names.go tui-label.go tui-typewriter.go tui-progress-bar.go tui-terminal.go tui-menubar.go tui-list-menu.go tui-button.go tui-dialog.go tui-notebook.go tui-entry.go tui-text-area.go tui-form.go
 sqlite-menu.go: time.go event.go action.go tui-list-menu.go
 audio.go: action.go event.go
 chiptune.go: audio.go

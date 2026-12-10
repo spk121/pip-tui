@@ -19,7 +19,8 @@
 ;;; (keyclick-attach!) makes each key and mouse press click, through
 ;;; the TUI main loop's input-hook, and (keyclick-detach!) stops it.
 ;;; (tabclick-attach!) and (tabclick-detach!) do the same for each
-;;; change of a notebook's page.
+;;; change of a notebook's page, and (typeclick-attach!) and
+;;; (typeclick-detach!) for each character a tui-typewriter types.
 ;;;
 ;;; Music and voice play sources, made with file-source; stream-source,
 ;;; which plays an online stream through ffmpeg, or command-source for
@@ -93,6 +94,9 @@
             tabclick-attach!
             tabclick-detach!
             tabclick-attached?
+            typeclick-attach!
+            typeclick-detach!
+            typeclick-attached?
 
             loop-start!
             loop-stop!
@@ -366,7 +370,7 @@ effects stream will play."
 ;; Key clicks and tab clicks
 
 ;; A sound on a hook: a procedure on the hook that plays a sample.
-;; Each kind of sound, keyclick or tabclick, is on at most one hook at
+;; Each kind of sound, keyclick, tabclick or typeclick, is on at most one hook at
 ;; a time; this holds (KIND HOOK . PROCEDURE) for those attached.
 (define hook-sounds '())
 
@@ -396,6 +400,16 @@ effects stream will play."
                     #:sustain 0 #:release 0.02 #:level 0.5 #:sustain-level 0.3)
                 '(1 0 #:freq 3000 #:noise #t #:attack 0.001 #:decay 0.015
                     #:sustain 0 #:release 0.01 #:level 0.4 #:sustain-level 0.2)))
+
+(define (render-typeclick! name)
+  ;; A tick shorter and drier than the keyclick, a relay clicking: a
+  ;; burst of noise over a falling tone, gone in 15 ms, so that it can
+  ;; sound fifty times a second without blurring.
+  (render-tune! name
+                '(0 0 #:freqs (3200 1800 1800 1800) #:attack 0.001 #:decay 0.006
+                    #:sustain 0 #:release 0.006 #:level 0.4 #:sustain-level 0.2)
+                '(1 0 #:freq 6000 #:noise #t #:attack 0.0005 #:decay 0.003
+                    #:sustain 0 #:release 0.003 #:level 0.35 #:sustain-level 0.1)))
 
 (define (hook-sound-attach! kind hook default-hook default-sample render
                             sample volume pan who)
@@ -452,6 +466,26 @@ sound attached before is detached first."
 
 (define (tabclick-attached?)
   (and (assq 'tabclick hook-sounds) #t))
+
+(define* (typeclick-attach! #:key (sample 'typeclick) (volume 1) (pan 0) hook)
+  "Make each graphic character that a tui-typewriter types play the
+sample SAMPLE as an effect, at VOLUME and PAN.  The sample 'typeclick,
+if it is not loaded, is rendered as a short, dry tick.  The ticks come
+from HOOK, which defaults to (pip-tui tui-typewriter)'s
+typewriter-hook; that runs at most once for each idle event, so a
+fast typewriter ticks at most a hundred times a second.  A sound
+attached before is detached first."
+  (hook-sound-attach! 'typeclick hook
+                      (lambda () (ui-hook '(pip-tui tui-typewriter) 'typewriter-hook))
+                      'typeclick render-typeclick!
+                      sample volume pan "typeclick-attach!"))
+
+(define (typeclick-detach!)
+  "Stop the ticks that typeclick-attach! started, if any."
+  (hook-sound-detach! 'typeclick))
+
+(define (typeclick-attached?)
+  (and (assq 'typeclick hook-sounds) #t))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Loops

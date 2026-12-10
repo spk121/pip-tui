@@ -218,6 +218,13 @@ Phase 3 is complete; it ends at version 0.1.2.
         `examples/tui-image-demo.scm`.
   - [x] Take the old `png.scm`, `pip-image.scm`, `pip_png.c` and
         `png-dither-demo.scm` away, with `make media` and `make image`.
+- [x] Typed text: `(pip-tui tui-typewriter)` types its text a
+      character at a time on idle events, wrapped at word boundaries
+      before it is typed and scrolling at the bottom, and runs
+      `typewriter-hook` for the graphic characters it types;
+      `typeclick-attach!` in `(pip-tui audio)` hangs a tick on it.
+      `tests/test-tui-typewriter.scm` and
+      `examples/tui-typewriter-demo.scm`.
 - [x] Audio engine: replace the single chiptune stream with the design
       in "Audio design" below.  The demos use it, and the old
       `(pip-tui pulseaudio)` is gone.

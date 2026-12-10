@@ -23,6 +23,7 @@
     (pip-tui pip-colors)
     (pip-tui tui-widget)
     (pip-tui tui-label)
+    (pip-tui tui-typewriter)
     (pip-tui tui-progress-bar)
     (pip-tui tui-terminal)
     (pip-tui tui-menubar)

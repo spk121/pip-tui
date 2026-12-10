@@ -1,6 +1,8 @@
 ;;; Tests of the input hook of (pip-tui tui-action) and the key clicks
 ;;; that (pip-tui audio) attaches to it, and of the tab clicks it
-;;; attaches to (pip-tui tui-notebook)'s notebook-change-hook.  The engine is driven by hand,
+;;; attaches to (pip-tui tui-notebook)'s notebook-change-hook and the
+;;; type clicks it attaches to (pip-tui tui-typewriter)'s
+;;; typewriter-hook.  The engine is driven by hand,
 ;;; and no screen is needed: the input is given to run-input-hook as
 ;;; getch and getmouse would give it.  The clicks need the piptui-audio
 ;;; extension, and are skipped without it.
@@ -11,6 +13,7 @@
              (ncurses curses)
              (pip-tui tui-action)
              (pip-tui tui-notebook)
+             (pip-tui tui-typewriter)
              (pip-tui audio))
 
 (test-begin "tui-keyclick")
@@ -107,7 +110,22 @@
   (test-assert "detaching one leaves the other" (kc-tab-clicks?))
   (tabclick-detach!)
   (test-assert "tabclick-detach!" (not (tabclick-attached?)))
-  (test-assert "a page change is silent after" (not (kc-tab-clicks?))))
+  (test-assert "a page change is silent after" (not (kc-tab-clicks?)))
+
+  ;; Type clicks.
+  (define (kc-type-clicks?)
+    (%audio-render 'effects 4800)
+    (run-hook typewriter-hook #f "W")
+    (kc-loud? (%audio-render 'effects 2400)))
+  (test-assert "typing is silent before" (not (kc-type-clicks?)))
+  (typeclick-attach!)
+  (test-assert "typeclick-attach!" (typeclick-attached?))
+  (test-assert "the type click is rendered" (sample-loaded? 'typeclick))
+  (test-assert "typing clicks" (kc-type-clicks?))
+  (test-assert "but a page change does not" (not (kc-tab-clicks?)))
+  (typeclick-detach!)
+  (test-assert "typeclick-detach!" (not (typeclick-attached?)))
+  (test-assert "typing is silent after" (not (kc-type-clicks?))))
 
 (if (audio-available?)
     (kc-run-tests)

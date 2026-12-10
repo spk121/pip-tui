@@ -85,6 +85,7 @@ LC_ALL=C.UTF-8 ./uninstalled-env guile examples/tui-focus-demo.scm
 | `tui-text-entry-demo.scm` | A one-line entry, a text area with Send and Cancel, and a form opened with a button; keys and mouse presses click when there is a sound server |
 | `tui-dialog-demo.scm` | Buttons that open dialogs with two, one and no buttons; focus, hover, modal dialogs |
 | `tui-menubar-demo.scm` | Menubar hotkeys (`x`, `y`, `z`, `f`, `b`) |
+| `tui-typewriter-demo.scm` | Text typed a character at a time, wrapped at word boundaries before it is typed and scrolling at the bottom, ticking for each character when there is a sound server; a key shows the rest at once |
 | `tui-terminal-demo.scm` | Text revealed one character at a time, then links to choose with ↑ / ↓ / Enter |
 | `tui-label-resize.scm` | Labels being resized |
 | `highlight-test.scm` | Highlighting part of a label |
