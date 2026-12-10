@@ -255,7 +255,20 @@ the nearer of the two."
       (map (lambda (r) (list (rendering-columns (cdr r)) (rendering-rows (cdr r))))
            (image-renderings (solid 640 480 '(0 95 0)) #:cell-aspect 2/3)))
     (test-equal "each from the image" (list #\space 22 22)
-      (rendering-ref (assq-ref rs 'small) 5 5))))
+      (rendering-ref (assq-ref rs 'small) 5 5))
+    (let ((small (assq-ref rs 'small)))
+      (test-equal "a rendering knows its size in pixels, and its source's"
+        '(80 45 640 480)
+        (list (rendering-width small) (rendering-height small)
+              (rendering-source-width small) (rendering-source-height small)))
+      ;; A cell is 2 x 3 pixels of 8 x 32/3 of the source.
+      (test-equal "a cell maps back to the source pixel at its middle" '(8 . 16)
+        (rendering-cell->source small 0 0))
+      (test-equal "the last cell" '(632 . 464)
+        (rendering-cell->source small 39 14))))
+  (let ((r (image->rendering (solid 6 6 '(0 0 0)))))
+    (test-equal "unshrunk, a rendering is its own source" '(5 . 4)
+      (rendering-cell->source r 2 1))))
 
 (if (image-available?)
     (run-tests)

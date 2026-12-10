@@ -20,7 +20,9 @@
 ;;; (rendering-rows R), and three vectors, each with a value for every
 ;;; cell, across and then down: (rendering-codepoints R), a u32vector
 ;;; of Unicode code points, and (rendering-foreground R) and
-;;; (rendering-background R), u8vectors of palette indices.  The
+;;; (rendering-background R), u8vectors of palette indices.
+;;; (rendering-cell->source R COLUMN ROW) maps a cell back to a pixel of
+;;; the image before it was shrunk, for using a picture as a map.  The
 ;;; foreground shows at most three of a cell's six pixels.  As well as
 ;;; the sextants, it uses U+258C for a cell whose left column is one
 ;;; colour and right column another, and a space for a cell of one
@@ -70,6 +72,11 @@
             rendering-foreground
             rendering-background
             rendering-ref
+            rendering-width
+            rendering-height
+            rendering-source-width
+            rendering-source-height
+            rendering-cell->source
             image->rendering
             image-renderings
             rendering-sizes))
@@ -191,13 +198,33 @@ of red, green and blue."
 ;; Renderings
 
 (define-record-type <rendering>
-  (%make-rendering columns rows codepoints foreground background)
+  (%make-rendering columns rows codepoints foreground background
+                   width height source-width source-height)
   rendering?
   (columns rendering-columns)
   (rows rendering-rows)
   (codepoints rendering-codepoints)
   (foreground rendering-foreground)
-  (background rendering-background))
+  (background rendering-background)
+  ;; The size in pixels of the image rendered, and of the image it was
+  ;; made from before it was shrunk.
+  (width rendering-width)
+  (height rendering-height)
+  (source-width rendering-source-width)
+  (source-height rendering-source-height))
+
+(define (rendering-cell->source r column row)
+  "Return the pixel of the source image at the middle of the cell of
+the rendering R at COLUMN, ROW, as a pair (X . Y): the image the
+rendering was made from before it was shrunk, as image-renderings
+records it."
+  (define (scale cell per source rendered)
+    ;; The middle of the cell, in pixels of the rendering, to a pixel of
+    ;; the source.
+    (min (1- source)
+         (max 0 (floor (/ (* (+ (* cell per) (/ per 2)) source) rendered)))))
+  (cons (scale column 2 (rendering-source-width r) (rendering-width r))
+        (scale row 3 (rendering-source-height r) (rendering-height r))))
 
 (define (rendering-ref r column row)
   "Return the cell of the rendering R at COLUMN, ROW as a list of its
@@ -207,14 +234,19 @@ character, foreground index and background index."
           (u8vector-ref (rendering-foreground r) i)
           (u8vector-ref (rendering-background r) i))))
 
-(define* (image->rendering image #:key (palette xterm-palette))
+(define* (image->rendering image #:key (palette xterm-palette) source-size)
   "Render IMAGE, at its own size, in sextant characters with the colours
 of PALETTE, a bytevector of 1 to 256 RGB triples.  A cell is 2 pixels
 across and 3 down; at the right and bottom edges, the image's last
-column and row are repeated to fill it."
-  (apply %make-rendering
-         ((engine '%image->sextants) (image-pixels image)
-          (image-width image) (image-height image) palette)))
+column and row are repeated to fill it.  SOURCE-SIZE, a list of a width
+and a height, is the size of the image IMAGE was shrunk from, if it was,
+for rendering-cell->source."
+  (let ((source-size (or source-size (list (image-width image) (image-height image)))))
+    (apply %make-rendering
+           (append ((engine '%image->sextants) (image-pixels image)
+                    (image-width image) (image-height image) palette)
+                   (list (image-width image) (image-height image))
+                   source-size))))
 
 (define rendering-sizes
   ;; The names of the renderings image-renderings makes, and the most
@@ -236,5 +268,7 @@ as wide as tall."
            (cons (car size)
                  (image->rendering (image-fit image (cadr size) (caddr size)
                                               #:pixel-aspect pixel-aspect)
-                                   #:palette palette)))
+                                   #:palette palette
+                                   #:source-size (list (image-width image)
+                                                       (image-height image)))))
          rendering-sizes)))
