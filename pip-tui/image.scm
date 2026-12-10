@@ -11,7 +11,9 @@
 ;;; A rendering draws an image with the block sextant characters,
 ;;; U+1FB00 to U+1FB3B, each a character cell of 2 x 3 pixels in two
 ;;; colours, a foreground and a background, from a palette of up to 256;
-;;; by default the 256 colours of xterm.  For each cell, it chooses the
+;;; by default the 256 colours of xterm, of which it uses only 16 to
+;;; 255: terminals change colours 0 to 15 to suit their themes, and
+;;; every one of them has a near match among the rest.  For each cell, it chooses the
 ;;; pair of colours, and which pixels show which, with the least error:
 ;;; the sum over the six pixels of the square of the CIE76 distance
 ;;; between the pixel and the colour that shows it.
@@ -64,6 +66,7 @@
             image-fit
 
             xterm-palette
+            xterm-portable-colors
             palette-ref
 
             rendering?
@@ -208,6 +211,12 @@ than the width, so that the picture keeps its shape there."
         (put! (+ 232 i) g g g)))
     bv))
 
+(define xterm-portable-colors
+  ;; The colours of the xterm palette that every terminal shows as xterm
+  ;; does: the colour cube and the greys, but not the 16 system colours,
+  ;; which themes change.
+  (iota 240 16))
+
 (define (palette-ref palette i)
   "Return colour I of PALETTE, a bytevector of RGB triples, as a list
 of red, green and blue."
@@ -276,14 +285,32 @@ character, foreground index and background index."
           (u8vector-ref (rendering-foreground r) i)
           (u8vector-ref (rendering-background r) i))))
 
-(define* (image->rendering image #:key (palette xterm-palette) source-size)
+(define (default-colors palette)
+  (if (eq? palette xterm-palette) xterm-portable-colors #f))
+
+(define (check-colors who colors palette)
+  (check-type who (lambda (cs) (or (not cs) (and (pair? cs) (list? cs))))
+              colors "#f or a list of palette indices")
+  (when colors
+    (let ((n (if (bytevector? palette) (quotient (bytevector-length palette) 3) 256)))
+      (for-each (lambda (c)
+                  (check-type who exact-integer? c "an exact integer")
+                  (check-range who (lambda (c) (< -1 c (min n 256))) c
+                               "the index of a colour of the palette"))
+                colors))))
+
+(define* (image->rendering image #:key (palette xterm-palette)
+                           (colors (default-colors palette)) source-size)
   "Render IMAGE, at its own size, in sextant characters with the colours
-of PALETTE, a bytevector of 1 to 256 RGB triples.  A cell is 2 pixels
+of PALETTE, a bytevector of 1 to 256 RGB triples: those whose indices
+are in the list COLORS, or every one if it is #f.  By default, that is
+xterm-portable-colors for xterm-palette, and every colour of another.  A cell is 2 pixels
 across and 3 down; at the right and bottom edges, the image's last
 column and row are repeated to fill it.  SOURCE-SIZE, a list of a width
 and a height, is the size of the image IMAGE was shrunk from, if it was,
 for rendering-cell->source."
   (check-type "image->rendering" image? image "an image")
+  (check-colors "image->rendering" colors palette)
   (check-type "image->rendering"
               (lambda (s) (or (not s)
                               (and (list? s) (= 2 (length s))
@@ -292,7 +319,8 @@ for rendering-cell->source."
   (let ((source-size (or source-size (list (image-width image) (image-height image)))))
     (apply %make-rendering
            (append ((engine '%image->sextants) (image-pixels image)
-                    (image-width image) (image-height image) palette)
+                    (image-width image) (image-height image) palette
+                    (and colors (u8-list->bytevector colors)))
                    (list (image-width image) (image-height image))
                    source-size))))
 
@@ -303,12 +331,14 @@ for rendering-cell->source."
     (medium 160 120)
     (small 80 60)))
 
-(define* (image-renderings image #:key (palette xterm-palette) (cell-aspect 1/2))
+(define* (image-renderings image #:key (palette xterm-palette)
+                           (colors (default-colors palette)) (cell-aspect 1/2))
   "Return an alist of three renderings of IMAGE, large, medium and
 small, as rendering-sizes gives them: each of IMAGE shrunk to fit that
-size, and rendered with PALETTE.  CELL-ASPECT is the width over the
-height of a character cell; the image is squashed as it is shrunk, so
-that it keeps its shape in cells of that shape.  A cell's pixels are a
+size, and rendered with PALETTE and COLORS, as image->rendering takes
+them.  CELL-ASPECT is the width over the height of a character cell;
+the image is squashed as it is shrunk, so that it keeps its shape in
+cells of that shape.  A cell's pixels are a
 half of its width and a third of its height, so with 1/2 each is 3/4
 as wide as tall."
   (check-type "image-renderings" image? image "an image")
@@ -320,6 +350,7 @@ as wide as tall."
                  (image->rendering (image-fit image (cadr size) (caddr size)
                                               #:pixel-aspect pixel-aspect)
                                    #:palette palette
+                                   #:colors colors
                                    #:source-size (list (image-width image)
                                                        (image-height image)))))
          rendering-sizes)))

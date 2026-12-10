@@ -247,7 +247,8 @@ pattern_codepoint (int p)
 
 /* Return (COLUMNS ROWS CODEPOINTS FOREGROUND BACKGROUND) for PIXELS, of
    W x H, in sextants of the colours of PALETTE, a bytevector of RGB
-   triples.  A cell is 2 pixels across and 3 down, and pixels past the
+   triples: only those whose indices are in COLORS, a bytevector, if it
+   is given and not #f.  A cell is 2 pixels across and 3 down, and pixels past the
    edge of the image repeat its last row or column.  CODEPOINTS is a
    u32vector and FOREGROUND and BACKGROUND are u8vectors of palette
    indices, each cell by cell, across and then down.
@@ -259,7 +260,7 @@ pattern_codepoint (int p)
    background are both that colour: a right column is a left column with
    its colours swapped.  */
 static SCM
-image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
+image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette, SCM colors)
 {
   SCM_ASSERT_TYPE (scm_is_bytevector (pixels), pixels, SCM_ARG1, "image->sextants",
                    "bytevector");
@@ -276,12 +277,41 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
   if (n < 1 || n > 256 || plen % 3)
     scm_misc_error ("image->sextants",
                     "the palette must be 1 to 256 RGB triples", SCM_EOL);
+  /* The colours that may be used: COLORS, a bytevector of palette
+     indices, or every colour of the palette.  */
+  int cand[256];
+  int m;
+  if (SCM_UNBNDP (colors) || scm_is_false (colors))
+    {
+      m = n;
+      for (int j = 0; j < n; j++)
+        cand[j] = j;
+    }
+  else
+    {
+      SCM_ASSERT_TYPE (scm_is_bytevector (colors), colors, SCM_ARG5,
+                       "image->sextants", "bytevector or #f");
+      size_t clen = SCM_BYTEVECTOR_LENGTH (colors);
+      if (clen < 1 || clen > 256)
+        scm_misc_error ("image->sextants",
+                        "the colours to use must be 1 to 256 palette indices",
+                        SCM_EOL);
+      const uint8_t *ci = (const uint8_t *) SCM_BYTEVECTOR_CONTENTS (colors);
+      m = clen;
+      for (int j = 0; j < m; j++)
+        {
+          if (ci[j] >= n)
+            scm_out_of_range_pos ("image->sextants", colors, scm_from_int (5));
+          cand[j] = ci[j];
+        }
+    }
   const uint8_t *src = (const uint8_t *) SCM_BYTEVECTOR_CONTENTS (pixels);
   const uint8_t *pal = (const uint8_t *) SCM_BYTEVECTOR_CONTENTS (palette);
 
+  /* Indexed by J, for the colour CAND[J].  */
   double pal_lab[256][3];
-  for (int c = 0; c < n; c++)
-    rgb_to_lab (pal + 3 * c, pal_lab[c]);
+  for (int j = 0; j < m; j++)
+    rgb_to_lab (pal + 3 * cand[j], pal_lab[j]);
 
   /* Not (w + 1) / 2, which overflows at INT_MAX.  */
   int cols = w / 2 + w % 2, rows = h / 3 + (h % 3 != 0);
@@ -311,7 +341,7 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
             double lab[3];
             rgb_to_lab (src + ((size_t) y * w + x) * 3, lab);
             nearest[k] = DBL_MAX;
-            for (int c = 0; c < n; c++)
+            for (int c = 0; c < m; c++)
               {
                 d[k][c] = lab_distance2 (lab, pal_lab[c]);
                 if (d[k][c] < nearest[k])
@@ -322,7 +352,7 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
         /* One colour for the whole cell is where the search starts.  */
         int best1 = 0, best2 = 0, best_pattern = 63;
         double best = DBL_MAX;
-        for (int c = 0; c < n; c++)
+        for (int c = 0; c < m; c++)
           {
             double e = 0;
             for (int k = 0; k < 6; k++)
@@ -334,7 +364,7 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
               }
           }
 
-        for (int c1 = 0; c1 < n; c1++)
+        for (int c1 = 0; c1 < m; c1++)
           {
             /* No partner for C1 can do better than the nearest colour
                to each pixel that C1 does not show better.  */
@@ -343,7 +373,7 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
               bound += d[k][c1] < nearest[k] ? d[k][c1] : nearest[k];
             if (bound >= best)
               continue;
-            for (int c2 = c1 + 1; c2 < n; c2++)
+            for (int c2 = c1 + 1; c2 < m; c2++)
               {
                 double e = 0;
                 int pattern = 0;
@@ -372,6 +402,9 @@ image_to_sextants (SCM pixels, SCM sw, SCM sh, SCM palette)
 
         size_t i = (size_t) row * cols + col;
         int p = best_pattern;
+        /* From candidates to palette indices.  */
+        best1 = cand[best1];
+        best2 = cand[best2];
         /* The foreground shows at most half the cell.  */
         if (__builtin_popcount (p) > 3)
           {
@@ -435,6 +468,6 @@ pip_image_init (void)
   init_tables ();
   scm_c_define_gsubr ("%load-png", 1, 0, 0, image_load_png);
   scm_c_define_gsubr ("%image-resize", 5, 0, 0, image_resize);
-  scm_c_define_gsubr ("%image->sextants", 4, 0, 0, image_to_sextants);
+  scm_c_define_gsubr ("%image->sextants", 4, 1, 0, image_to_sextants);
   scm_c_define_gsubr ("%color-distance2", 2, 0, 0, image_color_distance2);
 }
