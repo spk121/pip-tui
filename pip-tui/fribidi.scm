@@ -43,7 +43,11 @@ left-to-right, and ambiguous respectively."
 	    ((eqv? paragraph-direction 'wltr)
 	     WLTR)
 	    ((eqv? paragraph-direction 'on)
-	     ON))))
+	     ON)
+	    (else
+	     (scm-error 'wrong-type-arg "string-logical->visual"
+			"Wrong type argument: ~S is not one of rtl, ltr, wrtl, wltr or on"
+			(list paragraph-direction) (list paragraph-direction))))))
     (%string-logical->visual str D)))
 
 (load-extension "piptui" "bidi_init")

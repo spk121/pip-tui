@@ -18,4 +18,9 @@
   (test-error "%string-logical->visual takes a string" #t (logical->visual 'x LTR))
   (test-error "and a paragraph direction" #t (logical->visual "abc" 12345)))
 
+(test-equal "an unknown paragraph direction names string-logical->visual"
+  '(wrong-type-arg "string-logical->visual")
+  (catch #t (lambda () (string-logical->visual "abc" 'up))
+    (lambda (key who . rest) (list key who))))
+
 (test-end "bidi")
