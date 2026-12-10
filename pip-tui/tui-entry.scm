@@ -41,6 +41,7 @@
   #:use-module (pip-tui pip-colors)
   #:use-module (pip-tui tui-action)
   #:use-module (pip-tui tui-widget)
+  #:use-module (pip-tui typecheck)
   #:export (<tui-entry>
             tui-entry?
             tui-entry-new
@@ -69,7 +70,17 @@
 (define (tui-entry? x)
   (is-a? x <tui-entry>))
 
+(define (check-prompt who prompt)
+  (check-type who string? prompt "a string"))
+
+(define (check-max-length who max)
+  (check-type who (lambda (m) (or (not m) (exact-non-negative-integer? m))) max
+              "#f or an exact non-negative integer"))
+
 (define-method (initialize (E <tui-entry>) initargs)
+  (check-prompt "tui-entry-new" (get-keyword #:prompt initargs ""))
+  (check-max-length "tui-entry-new" (get-keyword #:max-length initargs #f))
+  (check-type "tui-entry-new" string? (get-keyword #:text initargs "") "a string")
   (next-method)
   (tui-entry-set-text! E (slot-ref E 'text)))
 
@@ -80,12 +91,14 @@ values, such as #:prompt \"> \" #:text \"\" #:max-length 20."
   (apply make <tui-entry> #:y y #:x x #:height height #:width width
          properties))
 
-(define-widget-property prompt tui-entry-prompt tui-entry-set-prompt!)
+(define-widget-property prompt tui-entry-prompt tui-entry-set-prompt!
+  check-prompt)
 
 (define (tui-entry-max-length E)
   (slot-ref E 'max-length))
 
 (define (tui-entry-set-max-length! E max)
+  (check-max-length "tui-entry-set-max-length!" max)
   (slot-set! E 'max-length max)
   (let* ([text (slot-ref E 'text)]
          [len (if max (min max (string-length text)) (string-length text))])
@@ -101,6 +114,7 @@ values, such as #:prompt \"> \" #:text \"\" #:max-length 20."
 (define (tui-entry-set-text! E text)
   "Set the text of the entry E to TEXT, with the cursor at its end.
 This does not send entry-change."
+  (check-type "tui-entry-set-text!" string? text "a string")
   (let ([max (slot-ref E 'max-length)])
     (slot-set! E 'text (if (and max (> (string-length text) max))
                            (string-take text max)
@@ -114,6 +128,7 @@ length of the text if it is at the end."
   (slot-ref E 'cursor))
 
 (define (tui-entry-set-cursor! E i)
+  (check-type "tui-entry-set-cursor!" exact-integer? i "an exact integer")
   (slot-set! E 'cursor (max 0 (min i (string-length (slot-ref E 'text)))))
   (widget-render! E))
 

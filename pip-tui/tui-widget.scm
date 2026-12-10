@@ -157,14 +157,19 @@
 ;; The setter checks the value, recomputes derived state, since
 ;; properties such as the border and padding change the space for the
 ;; contents, then draws the widget again.
+;; With CHECK, a procedure of the setter's name and the value, the setter
+;; checks the value with it instead.
 (define-syntax define-widget-property
   (syntax-rules ()
     ((_ slot getter setter)
+     (define-widget-property slot getter setter
+       (lambda (who val) (check-widget-property who 'slot val))))
+    ((_ slot getter setter check)
      (begin
        (define (getter w)
          (slot-ref w 'slot))
        (define (setter w val)
-         (check-widget-property (symbol->string 'setter) 'slot val)
+         (check (symbol->string 'setter) val)
          (slot-set! w 'slot val)
          (widget-prepare! w)
          (widget-render! w))))))
