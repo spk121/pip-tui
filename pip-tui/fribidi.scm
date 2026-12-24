@@ -50,7 +50,7 @@ left-to-right, and ambiguous respectively."
 			(list paragraph-direction) (list paragraph-direction))))))
     (%string-logical->visual str D)))
 
-(load-extension "piptui" "bidi_init")
+(load-extension "libguile-piptui" "bidi_init")
 
 ;; (setlocale LC_ALL "")
 ;; (string-par-direction "hello")

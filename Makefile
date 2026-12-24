@@ -6,7 +6,7 @@ export PACKAGE_BUGREPORT = mike@lonelycactus.com
 export PACKAGE_NAME = pip-tui
 export PACKAGE_STRING = pip-tui 0.1.2
 export PACKAGE_TARNAME = pip-tui
-export PACKAGE_URL = http://www.lonelycactus.com/software/piptui/
+export PACKAGE_URL = https://github.com/spk121/pip-tui
 export PACKAGE_VERSION = 0.1.2
 
 ################################################################
