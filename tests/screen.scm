@@ -40,16 +40,12 @@ Return what PROC returns."
   (let* ([tmpl (string-append (or (getenv "TMPDIR") "/tmp") "/pip-tui-test-XXXXXX")]
          [out (mkstemp! tmpl)]
          [in (open-input-file "/dev/null")]
-         [old-lines (getenv "LINES")]
-         [old-cols (getenv "COLUMNS")]
          [scr #f])
     (dynamic-wind
       (lambda ()
-        ;; ncurses takes the screen size from LINES and COLUMNS when
-        ;; it cannot ask the terminal.
-        (setenv "LINES" (number->string lines))
-        (setenv "COLUMNS" (number->string cols))
         (set! scr (newterm "xterm-256color" out in))
+        (resizeterm lines cols)
+        (flushinp)
         (start-color!)
         (color-pairs-reset!)
         ;; Forget symbolic actions left over from earlier tests.
@@ -60,9 +56,7 @@ Return what PROC returns."
         (delscreen scr)
         (close-port out)
         (close-port in)
-        (delete-file tmpl)
-        (if old-lines (setenv "LINES" old-lines) (unsetenv "LINES"))
-        (if old-cols (setenv "COLUMNS" old-cols) (unsetenv "COLUMNS"))))))
+        (delete-file tmpl)))))
 
 (define-syntax-rule (with-test-screen (lines cols) body ...)
   (call-with-test-screen lines cols (lambda () body ...)))
