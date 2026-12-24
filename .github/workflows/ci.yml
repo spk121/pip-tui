@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # The image builds guile-ncurses and guile-sqlite3 from the heads
       # of these branches.  Passing their commits as build arguments
