@@ -59,7 +59,7 @@ SCMFLAGS := -Wformat -Wunbound-variable -Warity-mismatch
 
 # Environment used to compile and test Scheme modules from the build tree.
 # GUILE_EXTENSIONS_PATH lets load-extension find the freshly built
-# piptui shared libraries.
+# libguile-piptui shared library.
 SCM_ENV = LC_ALL=C.UTF-8 GUILE_AUTO_COMPILE=0 \
  GUILE_LOAD_PATH="$(abspath ..):$(GUILE_LOAD_PATH)" \
  GUILE_LOAD_COMPILED_PATH="$(abspath ..):$(GUILE_LOAD_COMPILED_PATH)" \
@@ -69,12 +69,12 @@ SCM_ENV = LC_ALL=C.UTF-8 GUILE_AUTO_COMPILE=0 \
 # C EXTENSIONS
 
 # Core extension: colour distance and bidi.  Needs fribidi.
-CORE_LIB = piptui.so
+CORE_LIB = libguile-piptui.so
 CORE_IMPLIB =
 CYGWIN := $(findstring CYGWIN,$(shell uname -s))
 ifneq ($(CYGWIN),)
-CORE_LIB = cygpiptui.dll
-CORE_IMPLIB = libpiptui.dll.a
+CORE_LIB = cygguile-piptui.dll
+CORE_IMPLIB = libguile-piptui.dll.a
 endif
 CORE_C = colors.c bidi.c
 CORE_CFLAGS := $(shell $(PKG_CONFIG) fribidi --cflags)
