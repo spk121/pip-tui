@@ -9,8 +9,16 @@
 
 (test-begin "tui-screen")
 
+(define original-lines (getenv "LINES"))
+(define original-columns (getenv "COLUMNS"))
+
 (with-test-screen (10 30)
   (test-equal "screen size" '(10 30) (getmaxyx (stdscr)))
+  (test-equal "LINES is unchanged while the screen is active"
+    original-lines (getenv "LINES"))
+  (test-equal "COLUMNS is unchanged while the screen is active"
+    original-columns (getenv "COLUMNS"))
+  (test-equal "screen setup leaves no resize event" #f (getch (stdscr)))
   (test-equal "blank screen" (make-list 10 "") (screen-lines))
 
   (let ([label (tui-label-new 2 3 3 12 #:text "Hello"
@@ -43,5 +51,8 @@
 (with-test-screen (5 20)
   (test-equal "second screen size" '(5 20) (getmaxyx (stdscr)))
   (test-equal "second screen is blank" (make-list 5 "") (screen-lines)))
+
+(test-equal "LINES remains unchanged" original-lines (getenv "LINES"))
+(test-equal "COLUMNS remains unchanged" original-columns (getenv "COLUMNS"))
 
 (test-end "tui-screen")
