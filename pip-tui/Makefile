@@ -6,7 +6,7 @@ export PACKAGE_BUGREPORT = mike@lonelycactus.com
 export PACKAGE_NAME = pip-tui
 export PACKAGE_STRING = pip-tui 0.1.2
 export PACKAGE_TARNAME = pip-tui
-export PACKAGE_URL = http://www.lonelycactus.com/software/piptui/
+export PACKAGE_URL = https://github.com/spk121/pip-tui
 export PACKAGE_VERSION = 0.1.2
 
 ################################################################
@@ -59,7 +59,7 @@ SCMFLAGS := -Wformat -Wunbound-variable -Warity-mismatch
 
 # Environment used to compile and test Scheme modules from the build tree.
 # GUILE_EXTENSIONS_PATH lets load-extension find the freshly built
-# piptui*.so files.
+# piptui shared libraries.
 SCM_ENV = LC_ALL=C.UTF-8 GUILE_AUTO_COMPILE=0 \
  GUILE_LOAD_PATH="$(abspath ..):$(GUILE_LOAD_PATH)" \
  GUILE_LOAD_COMPILED_PATH="$(abspath ..):$(GUILE_LOAD_COMPILED_PATH)" \
@@ -70,6 +70,12 @@ SCM_ENV = LC_ALL=C.UTF-8 GUILE_AUTO_COMPILE=0 \
 
 # Core extension: colour distance and bidi.  Needs fribidi.
 CORE_LIB = piptui.so
+CORE_IMPLIB =
+CYGWIN := $(findstring CYGWIN,$(shell uname -s))
+ifneq ($(CYGWIN),)
+CORE_LIB = cygpiptui.dll
+CORE_IMPLIB = libpiptui.dll.a
+endif
 CORE_C = colors.c bidi.c
 CORE_CFLAGS := $(shell $(PKG_CONFIG) fribidi --cflags)
 CORE_LIBS := $(shell $(PKG_CONFIG) fribidi --libs) -lm
@@ -197,8 +203,16 @@ sqlite:
 	@echo "guile-sqlite3 with sqlite-autocommit? not found: not building (pip-tui sqlite-menu)"
 endif
 
+ifneq ($(CYGWIN),)
+$(CORE_LIB): $(CORE_C:.c=.o)
+	$(CC) $(LDFLAGS) -o $@ -Wl,--out-implib=$(CORE_IMPLIB) \
+	 -Wl,--export-all-symbols -Wl,--enable-auto-import \
+	 -Wl,--whole-archive $^ -Wl,--no-whole-archive \
+	 $(GUILE_LIBS) $(CORE_LIBS)
+else
 $(CORE_LIB): $(CORE_C:.c=.o)
 	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(CORE_LIBS) -o $@
+endif
 
 $(IMAGE_LIB): $(IMAGE_C:.c=.o)
 	$(CC) $(LDFLAGS) $^ $(GUILE_LIBS) $(PNG_LIBS) -lm -o $@
@@ -291,7 +305,7 @@ endif
 uninstall:
 	-rm -f $(DESTDIR)$(pkgguilesitedir)/*.scm
 	-rm -f $(DESTDIR)$(pkgguileobjectdir)/*.go
-	-rm -f $(DESTDIR)$(guileextensiondir)/piptui.so
+	-rm -f $(DESTDIR)$(guileextensiondir)/$(CORE_LIB)
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-png.so
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-audio.so
 	-rm -f $(DESTDIR)$(guileextensiondir)/piptui-image.so
@@ -299,7 +313,7 @@ uninstall:
 	-rmdir $(DESTDIR)$(pkgguileobjectdir)
 
 clean:
-	-rm -f *.so *.o *.go
+	-rm -f *.so *.dll *.dll.a *.o *.go
 
 TAGS: $(CORE_C) $(IMAGE_C) $(ENGINE_C) $(CORE_SCM) $(TUI_SCM) $(AUDIO_SCM) $(PICTURE_SCM) $(SQLITE_SCM)
 	etags -o $@ $^
